@@ -22,4 +22,3 @@ export function routeStamps(s: GameState, m: MissionDef, opts: { small?: boolean
   );
 }
 
-export const routesFoundCount = (s: GameState, m: MissionDef) => s.farm.missions[m.id]?.routes.length ?? 0;

@@ -73,7 +73,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 input, textarea, select { font: inherit; }
 h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; margin: 0; line-height: 1.1; letter-spacing: -0.015em; font-variation-settings: 'opsz' 72; }
 p { margin: 0; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* --------------------------------------------------------------- shell */
@@ -262,7 +261,6 @@ main.screen {
   background: color-mix(in srgb, var(--mustard) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--mustard) 70%, var(--ink));
   font-weight: 700; font-size: 15px; margin-bottom: 14px;
 }
-.banner.info { background: color-mix(in srgb, var(--egg-blue) 22%, var(--card)); border-color: color-mix(in srgb, var(--egg-blue) 60%, var(--ink)); }
 .banner .grow { flex: 1; }
 /* a note slipped into the book */
 .notice { font-size: 15px; color: var(--ink-2); padding: 10px 12px; background: var(--card); border: 1px solid var(--rule-strong); border-top: 3px solid var(--ink); }
@@ -443,9 +441,7 @@ body:has(.welcome-root) .toasts, body:has(.hatch-root) .toasts { top: auto; bott
 .breed-card.locked .art svg { filter: brightness(0) opacity(0.2); }
 .breed-card.locked .n { color: var(--ink-3); letter-spacing: 0.2em; }
 .breed-card .plate { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
-.plate-no { font-family: var(--font-mono); color: var(--ink-3); font-size: 13px; }
 .trait-cat { margin-bottom: 14px; }
-.trait-btn { border: 0; padding: 0; background: none; }
 .chip.locked { color: var(--ink-3); border-style: dashed; font-weight: 400; }
 /* ledger rows: milestones, field notes, upgrades, mission log */
 .milestone { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--rule); }
@@ -486,8 +482,6 @@ body:has(.welcome-root) .toasts, body:has(.hatch-root) .toasts { top: auto; bott
 .upgrade .t { font-weight: 700; }
 .upgrade .d { font-size: 14px; color: var(--ink-2); }
 .upgrade .buy { margin-left: auto; white-space: nowrap; }
-.theme-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.theme-row .btn.active { background: var(--ink); color: var(--card); }
 
 /* --------------------------------------------------------------- welcome */
 /* The title page of the stud book. */
@@ -527,7 +521,6 @@ input.text { width: 100%; min-height: 44px; border-radius: var(--radius-sm); bor
 .sort-select { min-height: 44px; border-radius: var(--radius-sm); border: 1.5px solid var(--ink); background: var(--card); padding: 4px 8px; font-size: 16px; font-weight: 700; color: var(--ink); }
 .filter-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .filter-row .small { font-family: var(--font-mono); }
-.selected-ring { outline: 3px solid var(--accent); outline-offset: -3px; }
 .highlight { animation: highlight 1.6s ease; }
 @keyframes highlight { 0%, 60% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mustard) 70%, transparent); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
@@ -675,6 +668,17 @@ body.farm-open { overflow: hidden; }
 .farm-banner .k { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); }
 .farm-banner .t { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
 .farm-banner .d { font-size: 14px; color: var(--ink-2); margin-top: 2px; line-height: 1.35; }
+/* The first outing's coach: one typed instruction at a time, and the control it means pulses. */
+.coach {
+  pointer-events: none; margin: 8px auto 0; max-width: 420px; padding: 8px 12px; border-radius: var(--radius);
+  background: rgba(251, 246, 233, 0.96); border: 1.5px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
+  display: flex; gap: 10px; align-items: baseline; font-weight: 700; font-size: 15px; line-height: 1.3; color: var(--ink);
+}
+.coach .label { flex: none; }
+.coach[hidden] { display: none; }
+.coach.pop { animation: popIn 0.35s cubic-bezier(0.2, 1.3, 0.4, 1); }
+.coach-target { animation: coach-ring 1.3s ease-out infinite; }
+@keyframes coach-ring { 0% { outline: 3px solid rgba(40, 29, 20, 0.6); outline-offset: 0; } 100% { outline: 3px solid rgba(40, 29, 20, 0); outline-offset: 16px; } }
 .farm-banner.pop, .thought.pop { animation: popIn 0.35s cubic-bezier(0.2, 1.3, 0.4, 1); }
 @keyframes popIn { from { transform: translateY(-8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
 .thought {
@@ -784,7 +788,6 @@ body.farm-open { overflow: hidden; }
 
 /* The Job Board: a ruled sheet pinned under the problem. */
 .job-board { margin-top: 26px; }
-.board-note { margin-bottom: 12px; }
 .daily-card { border-top: 5px solid var(--ink); border-radius: 0 0 var(--radius) var(--radius); }
 .daily-card h3 { font-size: 22px; font-weight: 700; margin: 4px 0 2px; }
 .daily-card > .small { font-family: var(--font-mono); }
@@ -864,7 +867,6 @@ button.farm-chip.name:disabled { cursor: default; }
 .swatch.theme-terracotta { background: #ecd6c0; }
 .milestone.prize { align-items: center; }
 .milestone.prize .r { font-family: var(--font-mono); }
-.offer-genes { margin-top: 6px; font-family: var(--font-mono); font-size: 12px; }
 
 /* Fowldex: ways in */
 .ledger { border-top: 3px double var(--rule-strong); }
@@ -903,6 +905,8 @@ button.farm-chip.name:disabled { cursor: default; }
   .farm-banner .t { font-size: 17px; }
   .farm-banner .d { font-size: 13px; }
   .thought { bottom: auto; top: calc(var(--safe-t) + 54px); font-size: 14px; padding: 8px 12px; }
+  .coaching .thought { top: calc(var(--safe-t) + 104px); }
+  .coach { margin-top: 6px; font-size: 14px; padding: 6px 10px; }
 }
 /* The narrowest phones (320 px): the stick and the pads must not meet. */
 @media (max-width: 360px) and (orientation: portrait) {
@@ -921,3 +925,20 @@ button.farm-chip.name:disabled { cursor: default; }
   .outing-row .outing-art .art { width: 60px; height: 60px; }
   .btn.take { min-width: 0; padding-left: 12px; padding-right: 12px; }
 }
+
+/* A link that does something here (opens a sheet): an action, so terracotta. */
+.link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: pointer; }
+.link:hover { color: var(--accent-deep); }
+
+/* How to play: the loop as numbered ledger rows, then the controls as a ruled table. */
+.how-loop { list-style: none; counter-reset: how; margin: 0 0 8px; padding: 0; }
+.how-loop li { counter-increment: how; display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.how-loop li::before { content: counter(how) '.'; grid-row: span 2; font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); line-height: 1.5; }
+.how-loop b { font-family: var(--font-display); font-size: 17px; font-weight: 600; }
+.how-loop p { margin: 2px 0 0; color: var(--ink-2); }
+.how-controls { width: 100%; border-collapse: collapse; margin: 4px 0 12px; font-size: 14px; }
+.how-controls th, .how-controls td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.how-controls thead th { font-family: var(--font-mono); font-weight: 400; color: var(--ink-3); border-bottom-color: var(--rule-strong); }
+.how-controls tbody th { font-weight: 700; }
+.how-controls td { font-family: var(--font-mono); color: var(--ink-2); }
+.how-controls td:last-child { white-space: nowrap; padding-right: 0; }

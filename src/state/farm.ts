@@ -4,7 +4,7 @@ import { generateName } from '../chickens/naming';
 import { createRng, freshSeed } from '../core/rng';
 import { makeId } from '../core/ids';
 import { abilitiesOf, type Abilities } from '../genetics/abilities';
-import { MAIN_MISSIONS, MISSION_BY_ID, MISSIONS, type MissionDef } from '../farm/missions';
+import { MAIN_MISSIONS, MISSION_BY_ID, type MissionDef } from '../farm/missions';
 import type { World, ChickenLook } from '../farm/sim';
 import type { WorldEvent } from '../farm/types';
 import { checkMilestones, chickenById, emptyReport, coopChickens, incubatorCapacity, takenNames, warmEggs } from './game';
@@ -30,13 +30,8 @@ export function currentMission(s: GameState): MissionDef | null {
   return null;
 }
 
-export function missionProgress(s: GameState, id: string): MissionProgress | null {
-  return s.farm.missions[id] ?? null;
-}
-
 export const missionSolved = (s: GameState, id: string) => !!s.farm.missions[id]?.solvedAt;
 export const missionDiscovered = (s: GameState, id: string) => !!s.farm.missions[id];
-export const solvedMissionIds = (s: GameState) => MISSIONS.filter((m) => missionSolved(s, m.id)).map((m) => m.id);
 export const solvedMainCount = (s: GameState) => MAIN_MISSIONS.filter((m) => missionSolved(s, m.id)).length;
 
 /** Chickens that can go out: anyone in the coop. */
@@ -213,11 +208,6 @@ export function finishOuting(s: GameState, world: World, solvedSomething = false
   return world.time >= WARMING_SECONDS || solvedSomething ? warmEggs(s) : 0;
 }
 
-/** Routes found on a problem, in the order the mission lists them. */
-export function routesFound(s: GameState, id: string): string[] {
-  return s.farm.missions[id]?.routes ?? [];
-}
-
 /**
  * A mystery egg found on the farm: an unknown hen's egg with a random breed
  * behind it, weighted towards breeds that bring useful genes. Returns null if
@@ -238,16 +228,6 @@ export function foundEgg(s: GameState, spotId: string): Egg | null {
   return egg;
 }
 
-/** Discovered-but-unsolved missions, most recent first, for the board. */
-export function openMissions(s: GameState): MissionDef[] {
-  return MISSIONS.filter((m) => s.farm.missions[m.id] && !s.farm.missions[m.id]!.solvedAt).sort((a, b) => a.order - b.order);
-}
-
 export function missionClues(s: GameState, id: string): string[] {
   return s.farm.clues[id] ?? [];
-}
-
-/** How many of the main problems have been solved, as a fraction. */
-export function farmProgress(s: GameState): number {
-  return solvedMainCount(s) / MAIN_MISSIONS.length;
 }

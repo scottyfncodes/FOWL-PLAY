@@ -1,7 +1,7 @@
 import { h, svgBox, type Child } from './dom';
 import { chickenSvg, eggSvg } from './chickenSvg';
 import { ancestryLabel, viewOf, type Chicken, type ChickenView } from '../chickens/chicken';
-import { TRAIT_BY_ID, type TraitDef } from '../data/traits';
+import { TRAIT_BY_ID } from '../data/traits';
 import { RARITY_LABEL } from '../genetics/traits';
 import { sfx } from '../audio/sfx';
 import { abilitiesOf } from '../genetics/abilities';
@@ -144,14 +144,6 @@ export function traitChip(id: string, opts: { isNew?: boolean; onClick?: () => v
   return h('span', { class: cls }, ...inner);
 }
 
-export function traitChips(ids: string[], opts: { newSet?: ReadonlySet<string>; onClick?: (id: string) => void; big?: boolean } = {}): HTMLElement {
-  return h(
-    'div',
-    { class: 'chips' },
-    ids.map((id) => traitChip(id, { isNew: opts.newSet?.has(id), onClick: opts.onClick ? () => opts.onClick!(id) : undefined, big: opts.big })),
-  );
-}
-
 /** Ordered subset of traits worth showing on a compact card. */
 export function notableTraits(view: ChickenView, max = 3): string[] {
   const score = (id: string) => {
@@ -186,10 +178,6 @@ export function chickenCard(chicken: Chicken, opts: { onClick?: (c: Chicken) => 
     opts.extra ?? null,
   );
   return card;
-}
-
-export function traitDefOf(id: string): TraitDef | undefined {
-  return TRAIT_BY_ID[id];
 }
 
 export function timeAgo(ts: number): string {

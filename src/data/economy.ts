@@ -1,4 +1,3 @@
-export const CURRENCY = 'Corn';
 
 export const STARTING_CORN = 45;
 /** Feed for one breeding. A three-star job pays for two or three. The very first (the welcome) is free. */

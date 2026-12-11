@@ -164,12 +164,4 @@ export const TRAITS: TraitDef[] = [
 
 export const TRAIT_BY_ID: Record<string, TraitDef> = Object.fromEntries(TRAITS.map((t) => [t.id, t]));
 
-export const RARITY_ORDER: TraitRarity[] = ['common', 'uncommon', 'rare', 'exotic', 'legendary'];
-
 export const RARITY_WEIGHT: Record<TraitRarity, number> = { common: 0, uncommon: 1, rare: 3, exotic: 6, legendary: 12 };
-
-export function traitDef(id: string): TraitDef {
-  const t = TRAIT_BY_ID[id];
-  if (!t) throw new Error(`Unknown trait ${id}`);
-  return t;
-}

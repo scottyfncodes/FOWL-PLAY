@@ -44,16 +44,6 @@ export interface Abilities {
   calm: boolean;
 }
 
-export type SizeWord = 'tiny' | 'small' | 'medium' | 'large' | 'giant';
-
-export function sizeWord(weight: number): SizeWord {
-  if (weight <= 0) return 'tiny';
-  if (weight <= 2) return 'small';
-  if (weight === 3) return 'medium';
-  if (weight === 4) return 'large';
-  return 'giant';
-}
-
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 export function abilitiesOf(p: Phenotype): Abilities {

@@ -233,10 +233,6 @@ export function pickSecondChicken(s: GameState, offerId: string): DiscoveryRepor
   return report;
 }
 
-export function finishOnboarding(s: GameState) {
-  s.onboarding = 'done';
-}
-
 // ---------------------------------------------------------------------------
 // Breeding & hatching
 // ---------------------------------------------------------------------------

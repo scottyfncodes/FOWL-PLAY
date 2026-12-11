@@ -6,13 +6,14 @@ import { MAIN_MISSIONS, MISSIONS, MISSION_BY_ID, type MissionDef } from '../../f
 import { abilitiesOfChicken, missionClues, outingCandidates, OUTING_PARTY_MAX, solvedMainCount } from '../../state/farm';
 import { chickenById } from '../../state/game';
 import { dailyAttempted, formatTime, isPinned, setPin, shareText, todaysBoard, todaysDaily } from '../../state/jobs';
-import { chickenCanDo, dailyNumber, dayKey, needLabel, provableNeeds, type JobDef } from '../../farm/jobs';
+import { chickenCanDo, dailyNumber, dayKey, JOB_STAR_PAY, needLabel, provableNeeds, type JobDef } from '../../farm/jobs';
 import { CLUE_TEXT } from '../../farm/clues';
 import { abilityBadgeRow, showAbilityInfo } from '../abilityBadges';
 import { sfx } from '../../audio/sfx';
 import { routeStamps } from '../routes';
 import type { OutingPlan } from '../../farm/play';
 import type { GameState } from '../../state/types';
+import { openHowToPlay } from '../howToPlay';
 
 type Area = 'farm' | 'woods';
 
@@ -135,7 +136,8 @@ export function renderFarm(ctx: Ctx): HTMLElement {
     'div',
     null,
     h('div', { class: 'screen-title' }, h('h1', null, 'The Farm'), h('span', { class: 'meta' }, woods ? `${solvedCount} / ${MAIN_MISSIONS.length} solved` : `${areaSolved(s, 'farm')} / ${areaMain('farm').length} solved`)),
-    h('p', { class: 'lede' }, 'A problem appears. You work out what chicken could solve it. You breed that chicken. Then you become it.'),
+    // New players get the one-line premise and the way into the rules; after that the board is all theirs.
+    solvedCount < 2 ? h('p', { class: 'lede' }, 'A problem turns up. You work out what chicken could solve it, breed that chicken, then take it out. ', h('button', { class: 'link', type: 'button', onclick: () => { sfx.tap(); openHowToPlay(); } }, 'How to play')) : null,
     tabs,
     map,
     problemCard,
@@ -144,11 +146,10 @@ export function renderFarm(ctx: Ctx): HTMLElement {
     solvedList.length ? h('div', { class: 'section-h' }, 'Mission log', h('span', null, 'routes found')) : null,
     ...solvedList.map((m) => {
       const p = s.farm.missions[m.id]!;
-      const sol = m.solutions.find((x) => x.method === p.method);
       return h(
         'button',
         { class: 'log-mission', type: 'button', onclick: () => showMission(ctx, m) },
-        h('div', { class: 'grow' }, h('div', { class: 't' }, `Mission complete: ${m.done}`), h('div', { class: 'd' }, `${p.chickenName ?? 'A chicken'} · ${sol?.label ?? 'found a way'} · ${timeAgo(p.solvedAt ?? 0)}`), routeStamps(s, m, { small: true })),
+        h('div', { class: 'grow' }, h('div', { class: 't' }, m.done), h('div', { class: 'd' }, `${p.chickenName ?? 'A chicken'} · ${timeAgo(p.solvedAt ?? 0)}`), routeStamps(s, m, { small: true })),
         h('div', { class: 'r' }, `${p.routes.length}/${m.solutions.length}`),
       );
     }),
@@ -215,7 +216,7 @@ function jobBoard(ctx: Ctx): HTMLElement | null {
     { class: 'card daily-card' },
     h('div', { class: 'problem-top' }, h('div', { class: 'kicker' }, `Daily Job #${dailyNumber(day)}`), pinJob(daily)),
     h('h3', null, daily.name),
-    h('p', { class: 'small muted' }, `The same course for everyone today · par ${formatTime(daily.par)} · ${daily.corn} corn`),
+    h('p', { class: 'small muted' }, `Par ${formatTime(daily.par)} · ${daily.corn} corn · the same course for every player`),
     jobNeeds(daily),
     attempt
       ? h(
@@ -226,12 +227,14 @@ function jobBoard(ctx: Ctx): HTMLElement | null {
           h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', onclick: (e: Event) => void copyText(shareText(attempt, outingCandidates(s).find((c) => c.name === attempt.chickenName) ?? null), e.currentTarget as HTMLButtonElement) }, 'Copy result'), h('button', { class: 'btn', onclick: () => { sfx.select(); ctx.chooseOuting({ kind: 'job', jobId: daily.id, daily: true }); } }, 'Practice')),
           h('p', { class: 'small muted' }, 'A new Daily Job at midnight, UTC.'),
         )
-      : h(
-          'div',
-          { class: 'daily-result' },
-          h('p', { class: 'small' }, dailyCan.length ? `One scored run a day. It counts from the moment you start. ${dailyCan.length === 1 ? `${dailyCan[0]!.name} can do it.` : `${dailyCan.length} of your chickens can do it.`}` : 'One scored run a day, and nobody in the coop can do this one yet. Pin it and breed for it: it is here until midnight, UTC.'),
-          h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', disabled: dailyCan.length === 0, onclick: () => { sfx.select(); ctx.chooseOuting({ kind: 'job', jobId: daily.id, daily: true }); } }, 'Take the scored run')),
-        ),
+      : dailyCan.length
+        ? h(
+            'div',
+            { class: 'daily-result' },
+            h('p', { class: 'small' }, `One scored run, and the clock starts when you do. ${dailyCan.length === 1 ? `${dailyCan[0]!.name} can do it.` : `${dailyCan.length} of your chickens can do it.`}`),
+            h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', onclick: () => { sfx.select(); ctx.chooseOuting({ kind: 'job', jobId: daily.id, daily: true }); } }, 'Take the scored run')),
+          )
+        : h('div', { class: 'daily-result' }, h('p', { class: 'small muted' }, 'Nobody in the coop can do this one yet. It is up until midnight, UTC.')),
   );
 
   const rows = jobs.map((job) => {
@@ -251,9 +254,9 @@ function jobBoard(ctx: Ctx): HTMLElement | null {
       h(
         'div',
         { class: 'job-foot' },
-        h('span', { class: 'small muted grow' }, r?.best ? `Best ${formatTime(r.best)} by ${r.chickenName}` : can.length ? `${can.length === 1 ? `${can[0]!.name} can` : `${can.length} chickens can`} run it` : 'Nobody in the coop can run this yet'),
+        h('span', { class: 'small muted grow' }, r?.best ? `Best ${formatTime(r.best)} by ${r.chickenName}` : can.length ? `${can.length === 1 ? `${can[0]!.name} can` : `${can.length} chickens can`} run it` : 'Nobody can run it yet'),
         pinJob(job),
-        h('button', { class: 'btn sm primary', disabled: can.length === 0, onclick: () => { sfx.select(); ctx.chooseOuting({ kind: 'job', jobId: job.id, daily: false }); } }, r ? 'Run again' : 'Run'),
+        can.length ? h('button', { class: 'btn sm primary', onclick: () => { sfx.select(); ctx.chooseOuting({ kind: 'job', jobId: job.id, daily: false }); } }, r ? 'Run again' : 'Run') : null,
       ),
     );
   });
@@ -261,8 +264,7 @@ function jobBoard(ctx: Ctx): HTMLElement | null {
   return h(
     'section',
     { class: 'job-board', 'aria-label': 'Job Board' },
-    h('div', { class: 'section-h' }, 'Job Board', h('span', null, 'pays corn for stars')),
-    h('p', { class: 'small muted board-note' }, 'Three short courses a day. A star for finishing, one for beating par, one for every piece of corn. Each new star pays 12 corn, the corn you pick up is yours, and finishing warms the incubator.'),
+    h('div', { class: 'section-h' }, 'Job Board', h('span', null, `${JOB_STAR_PAY} corn a star`)),
     dailyCard,
     h('div', { class: 'job-list' }, rows),
   );

@@ -3,6 +3,7 @@
  *
  *   npx vite-node tools/simulate.ts            first hour, seed 1
  *   npx vite-node tools/simulate.ts 7 90       seed 7, 90 minutes
+ *   npx vite-node tools/simulate.ts 7 90 a.json   ...and write the final save to a.json
  *
  * The player model: a short outing (about 4 minutes) whenever the flock can
  * solve the next problem or has eggs to warm, a Job Board job (about 1.5
@@ -13,6 +14,8 @@
  * the corn lying before the problem. Everything else is the real code:
  * rewards, costs, odds, egg warming and job generation.
  */
+import { writeFileSync } from 'node:fs';
+import { encodeSave } from '../src/save/storage';
 import { breed, breedCost, buyOffer, buyUpgrade, canBreed, coopChickens, coopIsFull, hatch, incubatorCapacity, pickSecondChicken, sendToMeadow, startNewGame, upgradeCost } from '../src/state/game';
 import { applyFarmEvent, currentMission, emptyOutingReport, finishOuting } from '../src/state/farm';
 import { recordJobRun, todaysBoard } from '../src/state/jobs';
@@ -202,3 +205,6 @@ console.log('spent ', JSON.stringify(spend));
 const byKind: Record<string, number> = {};
 for (const e of s.log) byKind[e.kind] = (byKind[e.kind] ?? 0) + e.corn;
 console.log('log (last 100)', JSON.stringify(byKind));
+// Write the save so the app can be opened in this exact state: paste it into Settings, or hand it
+// to tools/screens.mjs for a screenshot of every screen.
+if (process.argv[4]) writeFileSync(process.argv[4], encodeSave(s));
