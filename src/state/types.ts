@@ -10,6 +10,8 @@ export interface Egg {
   createdAt: number;
   /** The chick is decided at breeding time; hatching only reveals it. */
   child: Chicken;
+  /** Kept warm through an outing or a job: ready to hatch. */
+  ready: boolean;
 }
 
 export interface HatcheryOffer {
@@ -47,7 +49,7 @@ export interface BreedingRecord {
   seed: number;
 }
 
-export type DiscoveryEventKind = 'trait' | 'breed' | 'resemblance' | 'milestone' | 'ribbon' | 'mutation' | 'mission' | 'ability' | 'carrier';
+export type DiscoveryEventKind = 'trait' | 'breed' | 'resemblance' | 'milestone' | 'ribbon' | 'mutation' | 'mission' | 'ability' | 'carrier' | 'job' | 'routes';
 
 export interface DiscoveryEvent {
   kind: DiscoveryEventKind;
@@ -68,6 +70,10 @@ export interface MissionProgress {
   /** Solution method id, e.g. 'gap' or 'glide'. */
   method: string | null;
   attempts: number;
+  /** Every route this problem has been solved by, in order. */
+  routes: string[];
+  /** When every route was found and the bonus paid. */
+  allRoutesAt: number | null;
 }
 
 export interface AbilityDiscovery {
@@ -95,6 +101,57 @@ export interface FarmState {
   nextNo: number;
 }
 
+/** A chicken's best run on one job, for the Agility Trial. */
+export interface JobRun {
+  time: number;
+  par: number;
+  at: number;
+}
+
+export interface JobResult {
+  name: string;
+  stars: number;
+  best: number | null;
+  par: number;
+  chickenId: string | null;
+  chickenName: string | null;
+  at: number;
+}
+
+export type DailyMark = 'clean' | 'slow' | 'miss';
+
+export interface DailyResult {
+  no: number;
+  jobId: string;
+  /** False means the scored attempt was started and abandoned. */
+  finished: boolean;
+  stars: number;
+  time: number | null;
+  par: number;
+  chickenName: string;
+  /** One mark per obstacle, plus corn: drives the share grid. */
+  marks: DailyMark[];
+  at: number;
+}
+
+export interface JobsState {
+  /** Results on Job Board jobs, by job id (old days are pruned). */
+  results: Record<string, JobResult>;
+  /** The Daily Job, one scored attempt per day, by UTC day key. */
+  daily: Record<string, DailyResult>;
+  /** Each chicken's best runs, by chicken id then job id. */
+  runs: Record<string, Record<string, JobRun>>;
+  done: number;
+}
+
+export interface Pin {
+  kind: 'mission' | 'job';
+  id: string;
+  /** What the pinned job needs, so the breeding pen can help without regenerating it. */
+  needs?: string[][];
+  name: string;
+}
+
 export interface GameState {
   version: number;
   createdAt: number;
@@ -116,9 +173,15 @@ export interface GameState {
   /** First chicken the player met; used for the welcome flow. */
   starterId: string | null;
   farm: FarmState;
+  jobs: JobsState;
+  pin: Pin | null;
 }
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+export function freshJobs(): JobsState {
+  return { results: {}, daily: {}, runs: {}, done: 0 };
+}
 
 export function freshFarm(): FarmState {
   return { missions: {}, clues: {}, discoveredAbilities: {}, lore: {}, cornTaken: [], eggsTaken: [], flags: [], lastChickenId: null, outings: 0, nextNo: 1 };

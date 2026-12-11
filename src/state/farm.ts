@@ -7,7 +7,8 @@ import { abilitiesOf, type Abilities } from '../genetics/abilities';
 import { MAIN_MISSIONS, MISSION_BY_ID, MISSIONS, type MissionDef } from '../farm/missions';
 import type { World, ChickenLook } from '../farm/sim';
 import type { WorldEvent } from '../farm/types';
-import { chickenById, coopChickens, incubatorCapacity, takenNames } from './game';
+import { checkMilestones, chickenById, emptyReport, coopChickens, incubatorCapacity, takenNames, warmEggs } from './game';
+import { HELD_FLAG } from '../farm/sim';
 import type { Egg, GameState, MissionProgress } from './types';
 
 /**
@@ -17,6 +18,11 @@ import type { Egg, GameState, MissionProgress } from './types';
  */
 
 export function currentMission(s: GameState): MissionDef | null {
+  // A pinned, unsolved problem is the one you are working on.
+  if (s.pin?.kind === 'mission') {
+    const pinned = MISSION_BY_ID[s.pin.id];
+    if (pinned && !s.farm.missions[pinned.id]?.solvedAt) return pinned;
+  }
   for (const m of MAIN_MISSIONS) {
     const p = s.farm.missions[m.id];
     if (!p || !p.solvedAt) return m;
@@ -57,17 +63,30 @@ export function abilitiesOfChicken(chicken: Chicken): Abilities {
   return abilitiesOf(viewOf(chicken).phenotype);
 }
 
-export function startOuting(s: GameState, chickenId: string): boolean {
-  const c = chickenById(s, chickenId);
-  if (!c || c.status !== 'coop') return false;
-  s.farm.lastChickenId = chickenId;
+/** Up to three chickens on one outing. */
+export const OUTING_PARTY_MAX = 3;
+
+export function startOuting(s: GameState, chickenIds: string | string[]): boolean {
+  const ids = (Array.isArray(chickenIds) ? chickenIds : [chickenIds]).slice(0, OUTING_PARTY_MAX);
+  if (ids.length === 0 || new Set(ids).size !== ids.length) return false;
+  for (const id of ids) {
+    const c = chickenById(s, id);
+    if (!c || c.status !== 'coop') return false;
+  }
+  s.farm.lastChickenId = ids[0]!;
   s.farm.outings += 1;
   return true;
 }
 
+/** Every route on a problem, found: half the reward again, once. */
+export const allRoutesBonus = (def: MissionDef) => Math.round(def.reward / 2);
+
 export interface OutingReport {
   corn: number;
   solved: { mission: MissionDef; method: string }[];
+  /** Problems solved again a new way. */
+  newRoutes: { mission: MissionDef; method: string; allDone: boolean; bonus: number }[];
+  milestones: string[];
   discovered: MissionDef[];
   clues: number;
   lore: string[];
@@ -77,7 +96,7 @@ export interface OutingReport {
 }
 
 export function emptyOutingReport(): OutingReport {
-  return { corn: 0, solved: [], discovered: [], clues: 0, lore: [], eggs: [], eggsLeft: 0 };
+  return { corn: 0, solved: [], newRoutes: [], milestones: [], discovered: [], clues: 0, lore: [], eggs: [], eggsLeft: 0 };
 }
 
 /** Apply one world event to the save. Returns what the UI should shout about. */
@@ -89,7 +108,7 @@ export function applyFarmEvent(s: GameState, ev: WorldEvent, chicken: Chicken, r
       if (!def) return;
       const p = s.farm.missions[ev.mission];
       if (!p) {
-        s.farm.missions[ev.mission] = { discoveredAt: now, solvedAt: null, chickenId: null, chickenName: null, method: null, attempts: 1 };
+        s.farm.missions[ev.mission] = freshProgress(now);
         report.discovered.push(def);
       } else if (!p.solvedAt) p.attempts += 1;
       return;
@@ -97,9 +116,30 @@ export function applyFarmEvent(s: GameState, ev: WorldEvent, chicken: Chicken, r
     case 'missionSolved': {
       const def = MISSION_BY_ID[ev.mission];
       if (!def) return;
-      const p = s.farm.missions[ev.mission] ?? { discoveredAt: now, solvedAt: null, chickenId: null, chickenName: null, method: null, attempts: 1 };
-      if (p.solvedAt) return;
+      const p = s.farm.missions[ev.mission] ?? freshProgress(now);
+      s.farm.missions[ev.mission] = p;
+      if (p.solvedAt) {
+        // Solved again: a new route earns its stamp, and the last stamp earns the bonus.
+        if (!def.solutions.some((x) => x.method === ev.method) || p.routes.includes(ev.method)) return;
+        p.routes.push(ev.method);
+        const allDone = def.solutions.every((x) => p.routes.includes(x.method));
+        let bonus = 0;
+        if (allDone && !p.allRoutesAt) {
+          p.allRoutesAt = now;
+          bonus = allRoutesBonus(def);
+          s.corn += bonus;
+          report.corn += bonus;
+          s.log.push({ kind: 'routes', refId: ev.mission, chickenId: chicken.id, at: now, corn: bonus });
+          const ms = emptyReport();
+          report.milestones.push(...checkMilestones(s, null, ms));
+          s.corn += ms.corn;
+          report.corn += ms.corn;
+        }
+        report.newRoutes.push({ mission: def, method: ev.method, allDone, bonus });
+        return;
+      }
       p.solvedAt = now;
+      if (!p.routes.includes(ev.method)) p.routes.push(ev.method);
       p.chickenId = chicken.id;
       p.chickenName = chicken.name;
       p.method = ev.method;
@@ -119,7 +159,7 @@ export function applyFarmEvent(s: GameState, ev: WorldEvent, chicken: Chicken, r
       }
       // Make sure the mission exists on the board, even if its discover zone was skipped.
       if (!s.farm.missions[ev.mission] && MISSION_BY_ID[ev.mission]) {
-        s.farm.missions[ev.mission] = { discoveredAt: now, solvedAt: null, chickenId: null, chickenName: null, method: null, attempts: 1 };
+        s.farm.missions[ev.mission] = freshProgress(now);
         report.discovered.push(MISSION_BY_ID[ev.mission]!);
       }
       return;
@@ -152,12 +192,30 @@ export function applyFarmEvent(s: GameState, ev: WorldEvent, chicken: Chicken, r
   }
 }
 
-/** Write the world's persistent bits (flags, corn, eggs) back into the save. */
-export function finishOuting(s: GameState, world: World): void {
+function freshProgress(now: number): MissionProgress {
+  return { discoveredAt: now, solvedAt: null, chickenId: null, chickenName: null, method: null, attempts: 1, routes: [], allRoutesAt: null };
+}
+
+/** An outing this long (or one that solved something) keeps the incubator warm. */
+export const WARMING_SECONDS = 20;
+
+/**
+ * Write the world's persistent bits (flags, corn) back into the save, and
+ * warm the incubator if the outing was a real one. Returns eggs made ready.
+ * Plates held down by a chicken spring back when everyone goes home, so
+ * their flags never persist.
+ */
+export function finishOuting(s: GameState, world: World, solvedSomething = false): number {
   const flags = new Set(s.farm.flags);
-  for (const f of world.flags) flags.add(f);
+  for (const f of world.flags) if (!f.startsWith(HELD_FLAG)) flags.add(f);
   s.farm.flags = [...flags];
   for (const id of world.cornTaken) if (!s.farm.cornTaken.includes(id)) s.farm.cornTaken.push(id);
+  return world.time >= WARMING_SECONDS || solvedSomething ? warmEggs(s) : 0;
+}
+
+/** Routes found on a problem, in the order the mission lists them. */
+export function routesFound(s: GameState, id: string): string[] {
+  return s.farm.missions[id]?.routes ?? [];
 }
 
 /**
@@ -173,7 +231,8 @@ export function foundEgg(s: GameState, spotId: string): Egg | null {
   const weights = pool.map((b) => (useful.includes(b.id) ? 4 : 1) * (s.discoveredBreeds[b.id] ? 0.5 : 1));
   const breed = rng.weighted(pool, weights) ?? BREED_BY_ID.leghorn!;
   const child = createChickenFromBreed(breed, rng, generateName(rng, takenNames(s)), 'found');
-  const egg: Egg = { id: makeId('egg'), parents: ['wild', 'wild'], parentNames: ['A wild hen', 'nobody knows'], seed: freshSeed(), createdAt: Date.now(), child };
+  // A found egg has been sitting in the warm straw: it is ready.
+  const egg: Egg = { id: makeId('egg'), parents: ['wild', 'wild'], parentNames: ['A wild hen', 'nobody knows'], seed: freshSeed(), createdAt: Date.now(), child, ready: true };
   s.eggs.push(egg);
   void spotId;
   return egg;

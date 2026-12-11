@@ -2,7 +2,10 @@ import { h } from '../dom';
 import { chickenArt, chickenCard, openModal, toast } from '../components';
 import { viewOf } from '../../chickens/chicken';
 import { RIBBON_LABEL, SHOW_BY_ID, SHOW_CATEGORIES } from '../../data/shows';
-import { chickenById, coopChickens, enterShow } from '../../state/game';
+import { chickenById, coopChickens, enterShow, ownsTheme, selectTheme } from '../../state/game';
+import { agilityRuns, agilityScore } from '../../state/jobs';
+import { COOP_THEMES } from '../../data/economy';
+import { applyTheme } from '../theme';
 import type { Ctx } from '../ctx';
 import { sfx } from '../../audio/sfx';
 import { MILESTONE_BY_ID } from '../../data/milestones';
@@ -15,7 +18,7 @@ export function renderShow(ctx: Ctx): HTMLElement {
     'div',
     null,
     h('div', { class: 'screen-title' }, h('h1', null, 'The Chicken Show'), h('span', { class: 'meta' }, `${Object.values(s.ribbons).filter((r) => r.ribbon !== 'none').length} ribbons`)),
-    h('p', { class: 'lede' }, 'Nine very silly categories, one very serious judge. Enter any chicken; beat your own best to earn corn.'),
+    h('p', { class: 'lede' }, 'Nine very silly categories and one stopwatch, one very serious judge. Enter any chicken; beat your own best to earn corn. Ribbons win notebook styles.'),
     ...SHOW_CATEGORIES.map((cat) => {
       const best = s.ribbons[cat.id];
       return h(
@@ -23,6 +26,18 @@ export function renderShow(ctx: Ctx): HTMLElement {
         { class: 'show-cat', type: 'button', onclick: () => pickEntrant(ctx, cat.id) },
         h('div', null, h('div', { class: 't' }, cat.name), h('div', { class: 'd' }, cat.blurb)),
         h('div', { class: 'best' }, best ? [rosette(best.ribbon), h('div', null, `${best.chickenName} · ${best.score}`)] : h('div', { class: 'muted' }, 'No entries yet')),
+      );
+    }),
+    h('div', { class: 'section-h' }, 'Prizes', h('span', null, 'notebook styles')),
+    ...COOP_THEMES.map((t) => {
+      const owned = ownsTheme(s, t.id);
+      const using = s.theme === t.id;
+      return h(
+        'div',
+        { class: `milestone prize ${owned ? 'done' : 'todo'}` },
+        h('span', { class: `swatch theme-${t.id}`, 'aria-hidden': 'true' }),
+        h('div', null, h('div', { class: 't' }, t.name), h('div', { class: 'd' }, t.prize)),
+        h('div', { class: 'r' }, owned ? h('button', { class: `btn sm ${using ? '' : 'primary'}`, disabled: using, onclick: () => { const r = ctx.store.commit((st) => selectTheme(st, t.id)); if (r.ok) { applyTheme(ctx.state.theme); sfx.select(); } else toast(r.reason); } }, using ? 'In use' : 'Use') : h('span', { class: 'label' }, 'not won yet')),
       );
     }),
   );
@@ -36,9 +51,18 @@ function pickEntrant(ctx: Ctx, categoryId: string) {
     h(
       'div',
       null,
-      h('p', { class: 'lede' }, `${cat.blurb} Who are you entering?`),
+      h('p', { class: 'lede' }, categoryId === 'agility' ? `${cat.blurb} Run Job Board courses to get a chicken some times; three runs beating par win gold.` : `${cat.blurb} Who are you entering?`),
       list.length === 0 ? h('div', { class: 'empty' }, 'Nobody in the coop to enter.') : null,
-      h('div', { class: 'grid' }, list.map((c) => chickenCard(c, { onClick: () => { close(); judge(ctx, categoryId, c.id); } }))),
+      h(
+        'div',
+        { class: 'grid' },
+        (categoryId === 'agility' ? [...list].sort((a, b) => agilityScore(ctx.state, b.id) - agilityScore(ctx.state, a.id)) : list).map((c) =>
+          chickenCard(c, {
+            onClick: () => { close(); judge(ctx, categoryId, c.id); },
+            extra: categoryId === 'agility' ? h('div', { class: 'label' }, agilityRuns(ctx.state, c.id) ? `${agilityRuns(ctx.state, c.id)} job run${agilityRuns(ctx.state, c.id) > 1 ? 's' : ''}` : 'no job runs yet') : undefined,
+          }),
+        ),
+      ),
     ),
     { wide: true },
   );

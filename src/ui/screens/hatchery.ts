@@ -2,11 +2,11 @@ import { h } from '../dom';
 import { chickenArt, confirmModal, toast, traitChip, notableTraits } from '../components';
 import { viewOf } from '../../chickens/chicken';
 import { BREED_BY_ID } from '../../data/breeds';
-import { COOP_THEMES, HATCHERY_FREE_REFRESH_EVERY, HATCHERY_REFRESH_COST, UPGRADES } from '../../data/economy';
-import { buyOffer, buyUpgrade, ownsTheme, refreshHatchery, selectTheme, upgradeCost, upgradeLevel, coopIsFull } from '../../state/game';
+import { HATCHERY_FREE_REFRESH_EVERY, HATCHERY_REFRESH_COST, UPGRADES } from '../../data/economy';
+import { buyOffer, buyUpgrade, refreshHatchery, upgradeCost, upgradeLevel, coopIsFull } from '../../state/game';
+import { carrierChips } from '../abilityBadges';
 import type { Ctx } from '../ctx';
 import { sfx } from '../../audio/sfx';
-import { applyTheme } from '../theme';
 import { renderShow } from './show';
 
 export function renderHatchery(ctx: Ctx): HTMLElement {
@@ -37,6 +37,7 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
       h('div', { class: 'name' }, offer.chicken.name),
       h('div', { class: 'sub' }, b?.name ?? 'Mystery'),
       h('div', { class: 'tags' }, notableTraits(v, 3).map((t) => traitChip(t))),
+      offer.chicken.knownGenes.length ? carrierChips(offer.chicken) : h('p', { class: 'small muted offer-genes' }, 'No hidden farm genes.'),
       h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: `btn sm ${canAfford ? 'primary' : ''}`, disabled: !canAfford, onclick: () => adopt() }, `Adopt · ${offer.price} corn`)),
     );
     function showOffer() {
@@ -70,18 +71,11 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
     );
   });
 
-  const themes = COOP_THEMES.map((t) =>
-    h('button', { class: `btn sm ${s.theme === t.id ? 'active' : ''}`, onclick: () => {
-      const r = ctx.store.commit((st) => selectTheme(st, t.id));
-      if (r.ok) { applyTheme(ctx.state.theme); sfx.select(); } else { toast(r.reason); sfx.nope(); }
-    } }, t.name, ownsTheme(s, t.id) ? '' : ` · ${t.cost} corn`),
-  );
-
   return h(
     'div',
     null,
     h('div', { class: 'screen-title' }, h('h1', null, 'The Hatchery'), h('span', { class: 'meta' }, `${s.corn} corn`)),
-    h('p', { class: 'lede' }, 'New breeds arrive here. Every adoption is a fresh set of genes to breed from, and a new page in the Fowldex. Look at what each one can do.'),
+    h('p', { class: 'lede' }, 'New breeds arrive here, sold as carriers: one copy of each hidden farm gene, listed on the card. One carrier shows nothing. Two carriers bred together can throw a chick that has it.'),
     coopIsFull(s) ? h('div', { class: 'banner' }, h('span', { class: 'grow' }, 'The coop is full. Retire a chicken to the meadow, or extend the coop below.')) : null,
     h('div', { class: 'grid' }, offers),
     h('div', { class: 'btn-row', style: { marginTop: '10px' } }, h('button', { class: 'btn', onclick: () => {
@@ -91,7 +85,6 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
     h('p', { class: 'small muted', style: { textAlign: 'center', marginTop: '6px' } }, `Free new arrivals after ${untilFree} more hatch${untilFree === 1 ? '' : 'es'}.`),
     h('div', { class: 'section-h' }, 'Improvements'),
     ...upgrades,
-    h('div', { class: 'section-h' }, 'Notebook style'),
-    h('div', { class: 'theme-row' }, themes),
+    h('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Notebook styles are Chicken Show prizes now.'),
   );
 }

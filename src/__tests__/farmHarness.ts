@@ -1,6 +1,6 @@
 import { FARM_LEVEL } from '../farm/level';
 import { World, type ChickenLook } from '../farm/sim';
-import { NO_INPUT, type Input, type WorldEvent } from '../farm/types';
+import { NO_INPUT, type Input, type LevelDef, type WorldEvent } from '../farm/types';
 import type { Abilities } from '../genetics/abilities';
 
 export const DT = 1 / 60;
@@ -29,13 +29,17 @@ export interface Harness {
   leap(dir: 1 | -1, t?: number, opts?: { flap?: boolean; glide?: boolean; stopAt?: number }): void;
   peck(facing: 1 | -1, times?: number): void;
   wait(t: number): void;
+  /** Hand control to another chicken on the outing. */
+  swap(to?: number): boolean;
   solved(id: string): WorldEvent | undefined;
   clues(): string[];
 }
 
-export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<ChickenLook>; spawnX?: number } = {}): Harness {
-  const world = new World(FARM_LEVEL, { abilities: a, look: { ...LOOK, ...opts.look }, flags: opts.flags ?? [] });
-  if (opts.spawnX !== undefined) world.chicken.x = opts.spawnX;
+export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<ChickenLook>; spawnX?: number; level?: LevelDef; flock?: Abilities[] } = {}): Harness {
+  const look = { ...LOOK, ...opts.look };
+  const flock = opts.flock ? [a, ...opts.flock].map((x) => ({ abilities: x, look })) : undefined;
+  const spawn = opts.spawnX !== undefined ? { x: opts.spawnX, y: 500 } : undefined;
+  const world = new World(opts.level ?? FARM_LEVEL, { abilities: a, look, flags: opts.flags ?? [], flock, spawn });
   const events: WorldEvent[] = [];
   const step = (input: Partial<Input> = {}) => {
     events.push(...world.step({ ...NO_INPUT, ...input }, DT));
@@ -109,6 +113,7 @@ export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<C
     }
   };
   const wait = (t: number) => { for (let s = 0; s < t; s += DT) step(); };
+  const swap = (to?: number) => world.swap(to);
   return {
     world,
     events,
@@ -117,6 +122,7 @@ export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<C
     leap,
     peck,
     wait,
+    swap,
     solved: (id) => events.find((e) => e.type === 'missionSolved' && e.mission === id),
     clues: () => events.filter((e): e is Extract<WorldEvent, { type: 'clue' }> => e.type === 'clue').map((e) => e.id),
   };

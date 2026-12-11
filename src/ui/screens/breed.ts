@@ -1,7 +1,10 @@
 import { h } from '../dom';
 import { chickenArt, chickenCard, eggArt, openModal, toast, traitChip } from '../components';
 import { ancestryLabel, viewOf, type Chicken } from '../../chickens/chicken';
-import { breed, canBreed, chickenById, coopChickens, discoveredTraitSet, incubatorCapacity } from '../../state/game';
+import { breed, breedCost, canBreed, chickenById, coopChickens, discoveredTraitSet, incubatorCapacity } from '../../state/game';
+import { bestPair, comboLabel, currentGoal, knownFor, oddsWords, type Goal } from '../../state/breedHelp';
+import { needLabel } from '../../farm/jobs';
+import { setPin } from '../../state/jobs';
 import { previewPairing, type BreedingPreview } from '../../genetics/breeding';
 import type { Ctx } from '../ctx';
 import { sfx } from '../../audio/sfx';
@@ -90,47 +93,114 @@ export function renderBreed(ctx: Ctx): HTMLElement {
     const eggView = parentA ? viewOf(parentA) : viewOf(egg.child);
     return h(
       'div',
-      { class: 'egg-slot', dataset: { eggId: egg.id } },
+      { class: `egg-slot ${egg.ready ? 'ready' : 'warming'}`, dataset: { eggId: egg.id } },
       eggArt(eggView),
       h('div', { class: 'egg-name' }, `${egg.parentNames[0]} × ${egg.parentNames[1]}`),
-      h('button', { class: 'btn primary sm', onclick: () => ctx.openHatch(egg.id) }, 'Hatch'),
+      egg.ready
+        ? h('button', { class: 'btn primary sm', onclick: () => ctx.openHatch(egg.id) }, 'Hatch')
+        : h('div', { class: 'warming-note' }, h('span', { class: 'label' }, 'warming'), h('span', null, 'Hatches after your next outing or job')),
     );
   });
+  const warming = s.eggs.filter((e) => !e.ready).length;
   for (let i = s.eggs.length; i < cap; i++) slots.push(h('div', { class: 'egg-slot empty-slot' }, 'empty nest'));
 
   const firstTime = s.onboarding === 'firstBreed';
+  const cost = breedCost(s);
+  const goal = firstTime ? null : currentGoal(s);
   return h(
     'div',
     null,
     h('div', { class: 'screen-title' }, h('h1', null, 'Breeding Pen'), h('span', { class: 'meta' }, `${coopChickens(s).length} chickens available`)),
-    h('p', { class: 'lede' }, 'Pick two parents. The preview shows what the genes could do; the egg shows what they did.'),
+    h('p', { class: 'lede' }, firstTime ? 'Pick two parents. The preview shows what the genes could do; the egg shows what they did.' : `Pick two parents. Each breeding takes ${cost} corn of feed, and the egg hatches after your next outing or job.`),
     firstTime && (!A || !B) ? h('div', { class: 'hint-callout' }, 'Tap a slot to choose a parent') : null,
+    goal ? aimPanel(ctx, goal) : null,
     h('div', { class: 'pen' }, slot('A', A), h('div', { class: 'times' }, '×'), slot('B', B)),
     preview,
     h(
       'div',
       { class: 'breed-cta' },
-      h('button', { class: `btn primary big ${firstTime && block.ok ? 'pulse' : ''}`, disabled: !block.ok, onclick: onBreed }, 'Breed'),
+      h('button', { class: `btn primary big ${firstTime && block.ok ? 'pulse' : ''}`, disabled: !block.ok, onclick: onBreed }, cost > 0 ? `Breed · ${cost} corn` : 'Breed'),
       !block.ok && (A || B) ? h('p', { class: 'why' }, block.reason) : null,
     ),
     h('div', { class: 'section-h' }, 'Incubator', h('span', null, `${s.eggs.length}/${cap}`)),
+    warming ? h('p', { class: 'small muted incubator-note' }, `${warming === 1 ? 'One egg is' : `${warming} eggs are`} warming. Finish an outing or a job and ${warming === 1 ? 'it hatches' : 'they hatch'}.`, ' ', h('button', { class: 'btn sm', onclick: () => ctx.navigate('farm') }, 'To the farm')) : null,
     h('div', { class: 'incubator' }, slots),
+  );
+}
+
+/**
+ * What the pen is aiming at: the pinned problem or job, or the next open
+ * problem. Names the combos it needs and the pair in the coop with the best
+ * honest odds of a chick that has one.
+ */
+function aimPanel(ctx: Ctx, goal: Goal): HTMLElement {
+  const s = ctx.state;
+  const advice = bestPair(s, goal);
+  const pinned = !!s.pin;
+  return h(
+    'div',
+    { class: 'aim' },
+    h('div', { class: 'aim-top' }, h('span', { class: 'label' }, pinned ? 'pinned' : 'aiming for'), h('b', null, goal.name), pinned ? h('button', { class: 'btn sm ghost', onclick: () => ctx.store.commit((st) => setPin(st, null)) }, 'Unpin') : null),
+    h(
+      'div',
+      { class: 'aim-combos' },
+      goal.combos.map((combo, i) => h('span', { class: 'combo' }, i > 0 ? h('span', { class: 'or' }, 'or') : null, combo.map((n) => h('span', { class: 'ability' }, h('span', { class: 'n' }, needLabel(n)))))),
+    ),
+    advice
+      ? h(
+          'div',
+          { class: 'aim-advice' },
+          h('p', null, `Best odds in your coop: `, h('b', null, `${advice.a.name} × ${advice.b.name}`), `, ${oddsWords(advice.odds)} for ${comboLabel(advice.combo)}.`),
+          [ctx.ui.parentA, ctx.ui.parentB].includes(advice.a.id) && [ctx.ui.parentA, ctx.ui.parentB].includes(advice.b.id)
+            ? h('span', { class: 'label' }, 'in the pen')
+            : h('button', { class: 'btn sm primary', onclick: () => { ctx.ui.parentA = advice.a.id; ctx.ui.parentB = advice.b.id; sfx.select(); ctx.rerender(); } }, 'Use this pair'),
+        )
+      : h(
+          'div',
+          { class: 'aim-advice' },
+          h('p', null, 'Nobody in the coop carries enough of it yet. The Hatchery sells carriers, and a found egg can bring anything.'),
+          h('button', { class: 'btn sm', onclick: () => ctx.navigate('hatchery') }, 'To the Hatchery'),
+        ),
+  );
+}
+
+/** Marks for the picker: what this chicken shows, and what it is known to carry, towards the goal. */
+function goalMarks(c: Chicken, goal: Goal | null): HTMLElement | null {
+  if (!goal) return null;
+  const has = new Set<string>();
+  const carries = new Set<string>();
+  for (const combo of goal.combos) {
+    const k = knownFor(c, combo);
+    k.has.forEach((n) => has.add(n));
+    k.carries.forEach((n) => carries.add(n));
+  }
+  if (!has.size && !carries.size) return null;
+  return h(
+    'div',
+    { class: 'goal-marks' },
+    [...has].map((n) => h('span', { class: 'ability' }, h('span', { class: 'n' }, needLabel(n)))),
+    [...carries].map((n) => h('span', { class: 'chip carrier' }, `carries ${needLabel(n).toLowerCase()}`)),
   );
 }
 
 function openPicker(ctx: Ctx, which: 'A' | 'B') {
   const other = which === 'A' ? ctx.ui.parentB : ctx.ui.parentA;
-  const list = coopChickens(ctx.state).filter((c) => c.id !== other);
+  const goal = currentGoal(ctx.state);
+  const marks = new Map(coopChickens(ctx.state).map((c) => [c.id, goalMarks(c, goal)]));
+  // Chickens with something towards the goal come first.
+  const list = coopChickens(ctx.state).filter((c) => c.id !== other).sort((a, b) => Number(!!marks.get(b.id)) - Number(!!marks.get(a.id)));
   openModal(which === 'A' ? 'Parent one' : 'Parent two', (close) =>
     h(
       'div',
       null,
+      goal ? h('p', { class: 'small muted', style: { marginBottom: '10px' } }, `Marked: what each chicken has or is known to carry towards ${goal.name}.`) : null,
       list.length === 0 ? h('div', { class: 'empty' }, 'No other chickens in the coop. Visit the Hatchery.') : null,
       h(
         'div',
         { class: 'grid' },
         list.map((c) =>
           chickenCard(c, {
+            extra: marks.get(c.id) ?? undefined,
             selected: (which === 'A' ? ctx.ui.parentA : ctx.ui.parentB) === c.id,
             onClick: () => {
               if (which === 'A') ctx.ui.parentA = c.id;

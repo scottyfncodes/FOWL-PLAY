@@ -7,11 +7,12 @@ import { breedChickens } from '../genetics/breeding';
 import { resemblingBreeds } from '../genetics/resemblance';
 import { TRAIT_BY_ID } from '../data/traits';
 import { MILESTONES, type MilestoneContext } from '../data/milestones';
-import { HATCHERY_FREE_REFRESH_EVERY, HATCHERY_PRICE, HATCHERY_REFRESH_COST, HATCHERY_SLOTS, REWARDS, STARTING_COOP_SLOTS, STARTING_CORN, STARTING_INCUBATOR_SLOTS, UPGRADE_BY_ID, COOP_THEMES } from '../data/economy';
+import { BREEDING_COST, HATCHERY_FREE_REFRESH_EVERY, HATCHERY_PRICE, HATCHERY_REFRESH_COST, HATCHERY_SLOTS, REWARDS, STARTING_COOP_SLOTS, STARTING_CORN, STARTING_INCUBATOR_SLOTS, UPGRADE_BY_ID, COOP_THEMES } from '../data/economy';
 import { RIBBON_REWARD, SHOW_BY_ID, ribbonFor, type Ribbon } from '../data/shows';
-import { SAVE_VERSION, freshFarm, type DiscoveryEvent, type Egg, type GameState, type HatcheryOffer } from './types';
+import { SAVE_VERSION, freshFarm, freshJobs, type DiscoveryEvent, type Egg, type GameState, type HatcheryOffer } from './types';
 import { abilitiesOf, abilityIds, CARRIER_GENES } from '../genetics/abilities';
-import { copies } from '../genetics/loci';
+import { copies, type Genotype, type LocusId } from '../genetics/loci';
+import { agilityScore } from './jobs';
 
 // ---------------------------------------------------------------------------
 // Fresh game
@@ -41,6 +42,8 @@ export function freshState(): GameState {
     settings: { sound: true },
     starterId: null,
     farm: freshFarm(),
+    jobs: freshJobs(),
+    pin: null,
   };
 }
 
@@ -83,7 +86,7 @@ export interface DiscoveryReport {
   provenCarriers: { parentId: string; parentName: string; abilityId: string }[];
 }
 
-function emptyReport(): DiscoveryReport {
+export function emptyReport(): DiscoveryReport {
   return { newTraits: [], newBreeds: [], milestones: [], corn: 0, mutated: false, newAbilities: [], provenCarriers: [] };
 }
 
@@ -163,7 +166,7 @@ export function registerChicken(s: GameState, chicken: Chicken, viaHatch: boolea
   return report;
 }
 
-function checkMilestones(s: GameState, hatched: ChickenView | null, report: DiscoveryReport): string[] {
+export function checkMilestones(s: GameState, hatched: ChickenView | null, report: DiscoveryReport): string[] {
   const ctx: MilestoneContext = {
     all: s.chickens.map(viewOf),
     hatched,
@@ -171,6 +174,7 @@ function checkMilestones(s: GameState, hatched: ChickenView | null, report: Disc
     discoveredTraits: discoveredTraitSet(s),
     discoveredBreeds: discoveredBreedSet(s),
     ribbons: Object.fromEntries(Object.entries(s.ribbons).map(([k, v]) => [k, v.ribbon])),
+    allRoutes: Object.values(s.farm.missions).filter((m) => m.allRoutesAt).length,
   };
   const unlocked: string[] = [];
   const now = Date.now();
@@ -239,12 +243,19 @@ export function finishOnboarding(s: GameState) {
 
 export type BreedBlock = { ok: true } | { ok: false; reason: string };
 
+/** Feed for a breeding. The welcome pairing is on the house. */
+export function breedCost(s: GameState): number {
+  return s.stats.breedings === 0 ? 0 : BREEDING_COST;
+}
+
 export function canBreed(s: GameState, a: Chicken | null, b: Chicken | null): BreedBlock {
   if (!a || !b) return { ok: false, reason: 'Choose two parents.' };
   if (a.id === b.id) return { ok: false, reason: 'A chicken cannot breed with itself. It has tried.' };
   if (a.status !== 'coop' || b.status !== 'coop') return { ok: false, reason: 'Both parents must be in the coop.' };
   if (s.eggs.length >= incubatorCapacity(s)) return { ok: false, reason: 'The incubator is full. Hatch an egg first.' };
   if (coopIsFull(s)) return { ok: false, reason: 'The coop is full. Retire a chicken to the meadow or extend the coop.' };
+  const cost = breedCost(s);
+  if (s.corn < cost) return { ok: false, reason: `Breeding takes ${cost} corn of feed. You need ${cost - s.corn} more: take a job.` };
   return { ok: true };
 }
 
@@ -253,7 +264,10 @@ export function breed(s: GameState, a: Chicken, b: Chicken, seed = freshSeed()):
   const rng = createRng(seed ^ 0x5bd1e995);
   const name = generateName(rng, takenNames(s));
   const result = breedChickens(a, b, seed, name);
-  const egg: Egg = { id: makeId('egg'), parents: [a.id, b.id], parentNames: [a.name, b.name], seed, createdAt: Date.now(), child: result.child };
+  const first = s.stats.breedings === 0;
+  s.corn -= breedCost(s);
+  // The welcome egg hatches straight away; every egg after that wants an outing's worth of warmth.
+  const egg: Egg = { id: makeId('egg'), parents: [a.id, b.id], parentNames: [a.name, b.name], seed, createdAt: Date.now(), child: result.child, ready: first };
   s.eggs.push(egg);
   s.stats.breedings += 1;
   if (s.onboarding === 'firstBreed') s.onboarding = 'done';
@@ -269,6 +283,7 @@ export function hatch(s: GameState, eggId: string): HatchResult | null {
   const idx = s.eggs.findIndex((e) => e.id === eggId);
   if (idx < 0) return null;
   const egg = s.eggs[idx]!;
+  if (!egg.ready) return null;
   s.eggs.splice(idx, 1);
   const chicken = { ...egg.child, born: Date.now(), status: 'coop' as const };
   if (s.chickens.some((c) => c.id === chicken.id)) chicken.id = makeId('ck');
@@ -278,13 +293,23 @@ export function hatch(s: GameState, eggId: string): HatchResult | null {
   s.history.push({ at: Date.now(), parents: egg.parents, parentNames: egg.parentNames, childId: chicken.id, childName: chicken.name, seed: egg.seed });
   if (s.history.length > 200) s.history.splice(0, s.history.length - 200);
   const report = registerChicken(s, chicken, true);
-  report.corn += REWARDS.hatch;
-  s.corn += REWARDS.hatch;
   if (s.hatchery.hatchesSinceRefresh >= HATCHERY_FREE_REFRESH_EVERY) {
     s.hatchery.hatchesSinceRefresh = 0;
     refreshHatchery(s, false);
   }
   return { chicken, report };
+}
+
+/** An outing or a job keeps the incubator warm: every waiting egg is ready to hatch. Returns how many. */
+export function warmEggs(s: GameState): number {
+  let n = 0;
+  for (const e of s.eggs) {
+    if (!e.ready) {
+      e.ready = true;
+      n++;
+    }
+  }
+  return n;
 }
 
 // ---------------------------------------------------------------------------
@@ -329,8 +354,43 @@ export function bringBack(s: GameState, id: string): BreedBlock {
 // Hatchery
 // ---------------------------------------------------------------------------
 
+/**
+ * Hatchery birds are sold as carriers: every recessive farm gene they have is
+ * one copy, never two, so you buy the gene and breed the talent yourself.
+ * Dominant genes (big wings, brawn, a strong beak, a loud crow) show whatever happens.
+ */
+const CARRIED: { locus: LocusId; allele: string; wild: string }[] = [
+  { locus: 'legLen', allele: 'lg', wild: 'L+' },
+  { locus: 'web', allele: 'wb', wild: 'wb+' },
+  { locus: 'grip', allele: 'gr', wild: 'gr+' },
+  { locus: 'dig', allele: 'dg', wild: 'dg+' },
+  { locus: 'spring', allele: 'Jp', wild: 'jp+' },
+  { locus: 'habit', allele: 'sneaky', wild: 'plain' },
+  { locus: 'speed', allele: 'qk', wild: 'av' },
+];
+
+export function asCarrier(g: Genotype): { genotype: Genotype; carried: string[] } {
+  const out = { ...g };
+  const carried: string[] = [];
+  for (const c of CARRIED) {
+    const n = copies(g, c.locus, c.allele);
+    if (n === 2) out[c.locus] = [c.allele, c.wild];
+    if (n >= 1) {
+      const gene = CARRIER_GENES.find((x) => x.locus === c.locus && x.allele === c.allele);
+      if (gene) carried.push(gene.abilityId);
+    }
+  }
+  return { genotype: out, carried };
+}
+
 function makeOffer(s: GameState, breed: BreedDef, rng: ReturnType<typeof createRng>): HatcheryOffer {
   const chicken = createChickenFromBreed(breed, rng, generateName(rng, takenNames(s)), 'hatchery');
+  // The welcome picks are the starter flock and keep their seeding; the shop sells carriers.
+  if (s.onboarding !== 'welcome') {
+    const c = asCarrier(chicken.genotype);
+    chicken.genotype = c.genotype;
+    chicken.knownGenes = c.carried;
+  }
   return { id: makeId('off'), breedId: breed.id, chicken, price: HATCHERY_PRICE[breed.tier] ?? 100 };
 }
 
@@ -392,18 +452,20 @@ export function buyUpgrade(s: GameState, id: string): BreedBlock {
   return { ok: true };
 }
 
+/** Themes are won at the Show (or were bought, back when they were for sale). */
 export function ownsTheme(s: GameState, id: string): boolean {
-  return id === 'paper' || (s.upgrades[`theme:${id}`] ?? 0) > 0;
+  if (id === 'paper' || (s.upgrades[`theme:${id}`] ?? 0) > 0) return true;
+  const ribbons = Object.entries(s.ribbons);
+  if (id === 'meadow') return ribbons.some(([, r]) => r.ribbon !== 'none');
+  if (id === 'dusk') return !!s.ribbons.agility && s.ribbons.agility.ribbon !== 'none';
+  if (id === 'terracotta') return ribbons.some(([, r]) => r.ribbon === 'gold');
+  return false;
 }
 
 export function selectTheme(s: GameState, id: string): BreedBlock {
   const theme = COOP_THEMES.find((t) => t.id === id);
   if (!theme) return { ok: false, reason: 'Unknown theme.' };
-  if (!ownsTheme(s, id)) {
-    if (s.corn < theme.cost) return { ok: false, reason: `You need ${theme.cost - s.corn} more corn.` };
-    s.corn -= theme.cost;
-    s.upgrades[`theme:${id}`] = 1;
-  }
+  if (!ownsTheme(s, id)) return { ok: false, reason: theme.prize };
   s.theme = id;
   return { ok: true };
 }
@@ -427,7 +489,7 @@ export function enterShow(s: GameState, categoryId: string, chickenId: string): 
   const chicken = chickenById(s, chickenId);
   if (!cat || !chicken) return null;
   const view = viewOf(chicken);
-  const score = cat.score({ phenotype: view.phenotype, traits: view.traits, rarity: view.rarity, generation: chicken.generation, breedCount: Object.keys(chicken.ancestry).length });
+  const score = cat.score({ phenotype: view.phenotype, traits: view.traits, rarity: view.rarity, generation: chicken.generation, breedCount: Object.keys(chicken.ancestry).length, agility: agilityScore(s, chicken.id) });
   const ribbon = ribbonFor(score);
   const previous = s.ribbons[categoryId];
   const improved = !previous || score > previous.score;

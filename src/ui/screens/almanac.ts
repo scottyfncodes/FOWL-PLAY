@@ -19,6 +19,8 @@ import { viewOf, type Chicken } from '../../chickens/chicken';
 import { abilitiesOfChicken } from '../../state/farm';
 import { LORE, MISSIONS } from '../../farm/missions';
 import { sfx } from '../../audio/sfx';
+import { routeStamps, routesFoundCount } from '../routes';
+import { MISSION_BY_ID } from '../../farm/missions';
 
 const CAT_ORDER: TraitCategory[] = ['colour', 'pattern', 'feathers', 'head', 'body', 'legs', 'egg', 'combo', 'personality', 'utility'];
 const CAT_LABEL: Record<TraitCategory, string> = { colour: 'Colours', pattern: 'Patterns', feathers: 'Feathers', head: 'Heads & combs', body: 'Bodies & tails', legs: 'Legs & feet', egg: 'Eggs', combo: 'Rare combinations', personality: 'Personalities', utility: 'Hardiness' };
@@ -115,6 +117,7 @@ function abilitiesTab(ctx: Ctx): HTMLElement {
         return h('button', { class: `ability-card ${a.flaw ? 'flaw' : ''}`, type: 'button', onclick: () => showAbilityInfo(a) }, h('div', { class: 'n' }, a.name), h('div', { class: 'd' }, a.does), who ? h('div', { class: 'w' }, `first seen: ${who.name}`) : null);
       }),
     ),
+    problemsLedger(ctx),
     h('div', { class: 'section-h' }, 'Field notes', h('span', null, `${knownLore.length}/${loreIds.length}`)),
     h('p', { class: 'small muted' }, 'Things the flock has learned the hard way. They are true of every chicken.'),
     ...loreIds.map((id) => {
@@ -122,6 +125,34 @@ function abilitiesTab(ctx: Ctx): HTMLElement {
       const known = !!s.farm.lore[id];
       return h('div', { class: `milestone ${known ? 'done' : 'todo'}` }, known ? markTick() : markLock(), h('div', null, h('div', { class: 't' }, known ? l.title : '· · ·'), h('div', { class: 'd' }, known ? l.text : 'Find out by trying something that does not work.')));
     }),
+  );
+}
+
+/** Every problem met so far, with its ways in stamped as they are found. */
+function problemsLedger(ctx: Ctx): HTMLElement | null {
+  const s = ctx.state;
+  const met = MISSIONS.filter((m) => s.farm.missions[m.id]);
+  if (!met.length) return null;
+  const total = met.reduce((n, m) => n + m.solutions.length, 0);
+  const found = met.reduce((n, m) => n + routesFoundCount(s, m), 0);
+  return h(
+    'div',
+    null,
+    h('div', { class: 'section-h' }, 'Ways in', h('span', null, `${found}/${total}`)),
+    h('p', { class: 'small muted' }, 'Every problem has more than one way past it. Stamp them all for a bonus.'),
+    h(
+      'div',
+      { class: 'ledger dex-routes' },
+      met.map((m) => {
+        const n = routesFoundCount(s, m);
+        return h(
+          'div',
+          { class: 'ledger-row' },
+          h('div', { class: 'grow' }, h('div', { class: 't' }, m.name), h('div', { class: 'label' }, `${m.area === 'woods' ? 'the woods' : 'the farm'} · ${n} of ${m.solutions.length}`)),
+          routeStamps(s, m, { small: true }),
+        );
+      }),
+    ),
   );
 }
 
@@ -237,6 +268,16 @@ function milestonesTab(ctx: Ctx): HTMLElement {
         return `${who ?? 'Someone'} won a ribbon for ${SHOW_BY_ID[e.refId]?.name ?? 'a show'}`;
       case 'mutation':
         return `${who ?? 'A chick'} hatched with a mutation`;
+      case 'mission':
+        return `${who ?? 'Someone'} solved ${MISSION_BY_ID[e.refId]?.name ?? 'a problem'}`;
+      case 'routes':
+        return `Every way into ${MISSION_BY_ID[e.refId]?.name ?? 'a problem'} stamped`;
+      case 'job':
+        return `${who ?? 'Someone'} ran ${e.refId}`;
+      case 'ability':
+        return `${who ?? 'Someone'} showed ${ABILITY_BY_ID[e.refId]?.name ?? 'a new ability'}`;
+      case 'carrier':
+        return `${who ?? 'Someone'} proved to carry ${CARRIER_GENES.find((g) => g.abilityId === e.refId)?.name ?? 'a hidden gene'}`;
       default:
         return e.refId;
     }

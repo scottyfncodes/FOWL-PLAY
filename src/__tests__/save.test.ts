@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BACKUP_KEY, MIGRATIONS, SAVE_KEY, clearSave, decodeSave, encodeSave, loadState, migrate, saveState } from '../save/storage';
-import { breed, buyOffer, canBreed, enterShow, freshState, hatch, pickSecondChicken, startNewGame, coopChickens, sendToMeadow, bringBack } from '../state/game';
+import { breed, buyOffer, canBreed, enterShow, freshState, hatch, pickSecondChicken, startNewGame, coopChickens, sendToMeadow, bringBack, warmEggs } from '../state/game';
+import { STARTING_CORN } from '../data/economy';
 import { SAVE_VERSION } from '../state/types';
 import { BREEDS } from '../data/breeds';
 
@@ -41,7 +42,7 @@ describe('save system', () => {
     const r = loadState(storage, freshState);
     expect(r.state).not.toBeNull();
     expect(r.note).toMatch(/backup/);
-    expect(r.state!.corn).toBe(60);
+    expect(r.state!.corn).toBe(STARTING_CORN);
     clearSave(storage);
     expect(loadState(storage, freshState).state).toBeNull();
   });
@@ -51,7 +52,7 @@ describe('save system', () => {
     expect(s.chickens.length).toBe(1);
     expect(s.chickens[0]!.name).toBe('Unnamed');
     expect(s.chickens[0]!.genotype.base).toEqual(['eb', 'eb']);
-    expect(s.corn).toBe(60);
+    expect(s.corn).toBe(STARTING_CORN);
     expect(s.eggs).toEqual([]);
     expect(s.discoveredTraits).toEqual({});
     expect(s.upgrades).toEqual({});
@@ -85,20 +86,23 @@ describe('game rules', () => {
     expect(s.chickens.length).toBe(1);
     expect(s.hatchery.offers.length).toBe(3);
     expect(s.onboarding).toBe('pickSecond');
-    expect(s.corn).toBe(60);
+    expect(s.corn).toBe(STARTING_CORN);
   });
   it('enforces coop and incubator capacity', () => {
     const s = startNewGame(4);
     pickSecondChicken(s, s.hatchery.offers[0]!.id);
     const [a, b] = coopChickens(s);
+    s.corn = 1000;
     expect(canBreed(s, a!, a!).ok).toBe(false);
     expect(breed(s, a!, b!, 1)).not.toBeNull();
     expect(breed(s, a!, b!, 2)).not.toBeNull();
     expect(breed(s, a!, b!, 3)).toBeNull(); // incubator full (2)
+    warmEggs(s);
     hatch(s, s.eggs[0]!.id);
     hatch(s, s.eggs[0]!.id);
     for (let i = 0; i < 10; i++) {
       const e = breed(s, a!, b!, 10 + i);
+      warmEggs(s);
       if (e) hatch(s, e.id);
     }
     expect(coopChickens(s).length).toBe(8);

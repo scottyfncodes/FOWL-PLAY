@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 declare global {
   interface Window {
     __fowl: {
-      store: { state: Record<string, unknown> & { chickens: unknown[]; eggs: unknown[]; corn: number; discoveredTraits: Record<string, unknown>; onboarding: string; farm: { missions: Record<string, { solvedAt: number | null; attempts: number }>; flags: string[]; clues: Record<string, string[]> } } };
-      farm?: { chicken: { x: number; y: number; anim: string; onGround: boolean } };
+      store: { commit: (fn: (s: any) => unknown) => unknown; state: Record<string, unknown> & { chickens: unknown[]; eggs: unknown[]; corn: number; discoveredTraits: Record<string, unknown>; onboarding: string; farm: { missions: Record<string, { solvedAt: number | null; attempts: number }>; flags: string[]; clues: Record<string, string[]> } } };
+      farm?: { chicken: { x: number; y: number; anim: string; onGround: boolean }; world: { active: number; finished: boolean; members: { body: { x: number; y: number } }[] } };
     };
   }
 }
@@ -112,7 +112,9 @@ test('the farm: head out, play as a chicken, solve breakfast, persist the missio
   await expect(page.locator('.outing-row')).toHaveCount(2);
   // Every chicken shows what it can do (or says it is ordinary).
   await expect(page.locator('.outing-row .abilities')).toHaveCount(2);
-  await page.click('.outing-row .btn.primary >> nth=0');
+  // The last chicken out (or the first in the list) is already picked to lead.
+  await expect(page.locator('.outing-row.picked')).toHaveCount(1);
+  await page.click('.picker-foot .btn.primary');
   await expect(page.locator('.farm-root canvas')).toBeVisible();
   await expect(page.locator('.farm-chip.mission')).toBeVisible();
   if (isMobile) {
@@ -258,4 +260,154 @@ test('Fowldex lists found abilities first and hints at the rest', async ({ page 
   const cards = page.locator('.ability-card');
   await expect(cards.first()).not.toHaveClass(/locked/);
   await expect(page.locator('.ability-card.locked .d').first()).not.toBeEmpty();
+});
+
+/** Mark breakfast solved, as if the player had done it, so the Job Board goes up. */
+async function solveBreakfast(page: Page) {
+  await page.evaluate(() => {
+    window.__fowl.store.commit((s) => {
+      const c = s.chickens[0];
+      s.farm.missions.breakfast = { discoveredAt: Date.now(), solvedAt: Date.now(), chickenId: c.id, chickenName: c.name, method: 'peck', attempts: 1, routes: ['peck'], allRoutesAt: null };
+    });
+  });
+}
+
+test('a flock outing: take two, swap with Q, the one left behind stays put', async ({ page, isMobile }) => {
+  await completeWelcome(page);
+  await page.click('.head-out button:has-text("Head out")');
+  await page.click('.outing-row .take >> nth=1');
+  await expect(page.locator('.outing-row.picked')).toHaveCount(2);
+  await expect(page.locator('.picker-foot .btn.primary')).toContainText('2 together');
+  await page.click('.picker-foot .btn.primary');
+  await expect(page.locator('.farm-root.is-party')).toBeVisible();
+  if (isMobile) await expect(page.locator('.pad-btn.swap')).toBeVisible();
+  else await expect(page.locator('.farm-chip.name .next')).toHaveText('1/2');
+
+  const world = () => page.evaluate(() => { const w = window.__fowl.farm!.world; return { active: w.active, xs: w.members.map((m) => m.body.x) }; });
+  await page.waitForTimeout(300);
+  const start = await world();
+  expect(start.active).toBe(0);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(900);
+  await page.keyboard.up('ArrowRight');
+  await page.waitForTimeout(300);
+  const walked = await world();
+  expect(walked.xs[0]).toBeGreaterThan(start.xs[0]! + 40);
+
+  // Swap: the second chicken takes over, the first stays where it was left.
+  await page.keyboard.press('q');
+  await page.waitForTimeout(200);
+  expect((await world()).active).toBe(1);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowRight');
+  await page.waitForTimeout(300);
+  const after = await world();
+  expect(after.xs[0]).toBeCloseTo(walked.xs[0]!, 0);
+  expect(after.xs[1]).not.toBeCloseTo(walked.xs[1]!, 0);
+
+  // On a phone the SWAP button does the same.
+  if (isMobile) {
+    await page.locator('.pad-btn.swap').tap();
+    await page.waitForTimeout(200);
+    expect((await world()).active).toBe(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a job: run the easy course to the flag, earn stars and corn, warm the egg', async ({ page }) => {
+  await completeWelcome(page);
+  // Lay an egg first, so the run has something to warm.
+  await page.click('.nav button:has-text("Breed")');
+  await page.click('.breed-cta .btn.primary');
+  await page.evaluate(() => window.__fowl.store.commit((s) => { s.corn = 100; s.eggs[0].ready = false; }));
+  await solveBreakfast(page);
+  await page.click('.nav button:has-text("Farm")');
+  await expect(page.locator('.job-board')).toBeVisible();
+  await expect(page.locator('.job-row')).toHaveCount(3);
+  const corn0 = await page.evaluate(() => window.__fowl.store.state.corn);
+
+  // The first job is the easy one: anyone can run it.
+  await page.click('.job-row >> nth=0 >> .job-foot .btn.primary');
+  await page.click('.modal .outing-row .btn >> nth=0');
+  await expect(page.locator('.farm-root.is-job')).toBeVisible();
+  await expect(page.locator('.farm-chip.clock')).toBeVisible();
+
+  // Run right, hopping whatever is in the way, until the flag.
+  await page.keyboard.down('ArrowRight');
+  let lastX = await chickenX(page);
+  for (let i = 0; i < 300; i++) {
+    if (await page.locator('.farm-card.job-done').count()) break;
+    await page.waitForTimeout(100);
+    const x = await chickenX(page);
+    if (Math.abs(x - lastX) < 3) {
+      await page.keyboard.down(' ');
+      await page.waitForTimeout(260);
+      await page.keyboard.up(' ');
+    }
+    lastX = x;
+  }
+  await page.keyboard.up('ArrowRight');
+  await expect(page.locator('.farm-card.job-done')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.job-star.got').first()).toBeVisible();
+  await expect(page.locator('.job-time')).toContainText('par');
+  const s1 = await page.evaluate(() => window.__fowl.store.state as unknown as { corn: number; eggs: { ready: boolean }[]; jobs: { results: Record<string, { stars: number }> } });
+  expect(s1.corn).toBeGreaterThan(corn0);
+  expect(Object.values(s1.jobs.results)[0]!.stars).toBeGreaterThanOrEqual(1);
+  expect(s1.eggs[0]!.ready).toBe(true);
+
+  await page.click('.farm-card button:has-text("Back to the board")');
+  await expect(page.locator('.job-row >> nth=0 >> .stars')).not.toHaveText('☆☆☆');
+  expect(errors).toEqual([]);
+});
+
+test('the Daily Job: one scored run, and a result to copy and share', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await completeWelcome(page);
+  await solveBreakfast(page);
+  await page.click('.nav button:has-text("Farm")');
+  const card = page.locator('.daily-card');
+  await expect(card).toBeVisible();
+  const no = Number((await card.locator('.kicker').textContent())!.replace(/\D+/g, ''));
+
+  // A scored attempt as the game records it.
+  await page.evaluate((no) => {
+    window.__fowl.store.commit((s) => {
+      const day = new Date().toISOString().slice(0, 10);
+      s.jobs.daily[day] = { no, jobId: 'x', finished: true, stars: 2, time: 31.4, par: 28, chickenName: s.chickens[0].name, marks: ['clean', 'slow', 'clean', 'miss'], at: Date.now() };
+    });
+  }, no);
+  await expect(card.locator('button:has-text("Take the scored run")')).toHaveCount(0);
+  const grid = card.locator('.share-grid');
+  await expect(grid).toContainText(`Fowl Play Daily #${no}`);
+  await expect(grid).toContainText('★★☆ 0:31.4 (par 0:28.0)');
+  await expect(grid).toContainText('🟩🟨🟩🟥');
+  await expect(grid).toContainText('scottyfncodes.github.io/FOWL-PLAY');
+
+  await card.locator('button:has-text("Copy result")').click();
+  await expect(card.locator('button:has-text("Copied")')).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(await grid.textContent());
+  expect(errors).toEqual([]);
+});
+
+test('breeding costs feed and the egg waits for an outing', async ({ page }) => {
+  await completeWelcome(page);
+  await page.click('.nav button:has-text("Breed")');
+  // The first breeding is on the house, and its egg is ready at once.
+  await expect(page.locator('.breed-cta .btn.primary')).toHaveText('Breed');
+  await page.click('.breed-cta .btn.primary');
+  await expect(page.locator('.egg-slot.ready .btn:has-text("Hatch")')).toHaveCount(1);
+  await hatchFirstEgg(page);
+  await page.click('.reveal .btn.primary');
+
+  await page.click('.nav button:has-text("Breed")');
+  await expect(page.locator('.breed-cta .btn.primary')).toContainText('15 corn');
+  const corn0 = await page.evaluate(() => window.__fowl.store.state.corn);
+  await page.click('.breed-cta .btn.primary');
+  expect(await page.evaluate(() => window.__fowl.store.state.corn)).toBe(corn0 - 15);
+  await expect(page.locator('.egg-slot.warming')).toHaveCount(1);
+  await expect(page.locator('.egg-slot.warming')).toContainText('Hatches after your next outing or job');
+  await expect(page.locator('.nav .badge')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

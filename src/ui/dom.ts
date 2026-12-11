@@ -17,7 +17,10 @@ export function h(tag: string, attrs?: Attrs | null, ...children: Child[]): HTML
       } else if (key.startsWith('on') && typeof value === 'function') {
         el.addEventListener(key.slice(2).toLowerCase(), value as EventListener);
       } else if (key === 'style' && typeof value === 'object') {
-        Object.assign(el.style, value);
+        for (const [k, v] of Object.entries(value as Record<string, string>)) {
+          if (k.startsWith('--')) el.style.setProperty(k, v);
+          else (el.style as unknown as Record<string, string>)[k] = v;
+        }
       } else if (key === 'dataset' && typeof value === 'object') {
         Object.assign(el.dataset, value);
       } else if (value === true) {

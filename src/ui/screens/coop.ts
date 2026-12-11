@@ -1,7 +1,7 @@
 import { h } from '../dom';
 import { chickenCard } from '../components';
 import { viewOf, type Chicken } from '../../chickens/chicken';
-import { coopCapacity, coopChickens, coopLoad, meadowChickens, upgradeLevel } from '../../state/game';
+import { coopCapacity, coopChickens, coopLoad, meadowChickens } from '../../state/game';
 import type { Ctx } from '../ctx';
 
 const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, exotic: 3, legendary: 4 };
@@ -30,7 +30,8 @@ export function renderCoop(ctx: Ctx): HTMLElement {
     ...(['newest', 'rarity', 'generation', 'name'] as const).map((k) => h('option', { value: k, selected: ctx.ui.coopSort === k }, { newest: 'Newest first', rarity: 'Rarest first', generation: 'Deepest lineage', name: 'By name' }[k])),
   );
 
-  const eggsWaiting = s.eggs.length;
+  const eggsWaiting = s.eggs.filter((e) => e.ready).length;
+  const eggsWarming = s.eggs.length - eggsWaiting;
   const highlight = ctx.ui.highlightId;
   ctx.ui.highlightId = null;
 
@@ -38,11 +39,11 @@ export function renderCoop(ctx: Ctx): HTMLElement {
 
   const el = h(
     'div',
-    { class: upgradeLevel(s, 'nameplates') > 0 ? 'nameplate' : '' },
-    upgradeLevel(s, 'bunting') > 0 ? h('div', { class: 'bunting' }) : null,
+    null,
     h('div', { class: 'screen-title' }, h('h1', null, 'The Coop'), h('span', { class: 'meta' }, `${coopLoad(s)} / ${coopCapacity(s)} roosts`)),
     h('p', { class: 'lede' }, coop.length < 3 ? 'Tap a chicken to see what it can do. Breed two to see what their chicks can do.' : 'Every chicken here is a possible parent and a possible hero. Tap one to inspect it, breed it, or take it out.'),
     eggsWaiting > 0 ? h('div', { class: 'banner', role: 'status' }, h('span', { class: 'grow' }, `${eggsWaiting} egg${eggsWaiting > 1 ? 's' : ''} waiting in the incubator`), h('button', { class: 'btn sm primary', onclick: () => ctx.navigate('breed') }, 'Hatch')) : null,
+    eggsWaiting === 0 && eggsWarming > 0 ? h('div', { class: 'banner quiet', role: 'status' }, h('span', { class: 'grow' }, `${eggsWarming === 1 ? 'An egg is' : `${eggsWarming} eggs are`} warming. ${eggsWarming === 1 ? 'It hatches' : 'They hatch'} after your next outing or job.`), h('button', { class: 'btn sm', onclick: () => ctx.navigate('farm') }, 'To the farm')) : null,
     h('div', { class: 'filter-row' }, sortSelect, h('span', { class: 'small muted' }, `${coop.length} in the coop${meadow.length ? `, ${meadow.length} in the meadow` : ''}`)),
     h(
       'div',

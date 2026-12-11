@@ -73,6 +73,10 @@ export interface Water extends Rect {
   shore2?: { x: number; y: number };
   clue?: { mission: string; id: string; text: string };
   route?: { mission: string; method: string };
+  /** The water drains away while any of these flags is set. */
+  dryFlags?: string[];
+  /** Fast water: even a swimmer is swept off its feet. */
+  rapids?: boolean;
 }
 
 export interface Crate extends Rect {
@@ -109,6 +113,12 @@ export interface Plate extends Rect {
   needWeight: number;
   pressed: boolean;
   sets: string[];
+  /** Springs back up when the weight comes off, closing what it opened. Its flags should start with 'held:'. */
+  hold?: boolean;
+  /** On the bottom of deep water: only a single swimmer treading water above it (or a sunk crate) weighs on it. */
+  sunken?: boolean;
+  /** Route recorded when more than one chicken holds it down together. */
+  pileRoute?: { mission: string; method: string };
   mission?: { id: string; method: string };
   clue?: { mission: string; id: string; text: string };
 }
@@ -118,6 +128,8 @@ export interface Door extends Rect {
   id: string;
   /** Flag that opens it. */
   flag: string;
+  /** A second flag that also opens it (a gate held open now, bolted open for good later). */
+  altFlag?: string;
   decor: Decor;
 }
 
@@ -164,7 +176,7 @@ export interface Fox {
   minX: number;
   maxX: number;
   facing: 1 | -1;
-  state: 'patrol' | 'chase' | 'return' | 'flinch' | 'sulk' | 'asleep';
+  state: 'patrol' | 'chase' | 'return' | 'flinch' | 'sulk' | 'asleep' | 'doze' | 'stir';
   timer: number;
   /** Time spent wanting to turn around; foxes take a moment. */
   turn: number;
@@ -174,6 +186,17 @@ export interface Fox {
   /** Set once the mission is solved: the fox sleeps. */
   sleepFlag: string;
   mission: string;
+  /** Smells chickens: sneaky ones are noticed too. */
+  nose?: boolean;
+  /** Pounces: jumping over this fox does not work. */
+  pounce?: boolean;
+  /** Dozes at its post instead of patrolling, and wakes for anything it notices on either side. */
+  dozer?: boolean;
+  /** On home ground: brave chickens do not impress it. */
+  unflinching?: boolean;
+  /** Where a dozing fox goes back to, and which way it lies. */
+  home?: number;
+  dozeFacing?: 1 | -1;
 }
 
 export interface Crows extends Rect {
@@ -237,6 +260,8 @@ export interface Zone extends Rect {
   onGroundOnly?: boolean;
   /** Farmer answers to a loud crow here. */
   bellCrow?: { mission: string };
+  /** The end of a job course. */
+  finish?: boolean;
 }
 
 export interface Hidden extends Rect {
@@ -254,6 +279,8 @@ export type Entity = Solid | Gap | Water | Crate | Board | Plate | Door | Target
 export interface LevelDef {
   id: string;
   name: string;
+  /** Which backdrop to paint. */
+  theme?: 'farm' | 'woods' | 'paddock';
   width: number;
   spawn: { x: number; y: number };
   entities: Entity[];
@@ -302,4 +329,5 @@ export type WorldEvent =
   | { type: 'flounder' }
   | { type: 'checkpoint'; id: string }
   | { type: 'exit' }
+  | { type: 'finish' }
   | { type: 'sfx'; name: 'jump' | 'flap' | 'peck' | 'crack' | 'splash' | 'crow' | 'land' | 'corn' | 'push' | 'dig' | 'fox' | 'caw' | 'bell' | 'unlock' };

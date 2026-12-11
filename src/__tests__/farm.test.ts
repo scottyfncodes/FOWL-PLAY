@@ -27,9 +27,9 @@ describe('mission data', () => {
   it('every listed solution is reachable by some real breed or plausible cross', () => {
     // Ability sets of all pure breeds plus a few designed crosses.
     const pool: Abilities[] = BREEDS.map((b) => abilitiesOf(viewOf(createChickenFromBreed(b, createRng(3), b.id, 'starter')).phenotype));
-    for (const m of MISSIONS) {
+    for (const m of MISSIONS.filter((x) => x.area === 'farm')) {
       for (const s of m.solutions) {
-        const ok = pool.some((a) => s.needs(a)) || ['glide', 'crate', 'reach', 'latch', 'leap', 'swim', 'crow'].includes(s.method);
+        const ok = pool.some((a) => s.needs(a)) || (!!s.team && pool.some((a) => pool.some((b) => s.team!([a, b])))) || ['glide', 'crate', 'reach', 'latch', 'leap', 'swim', 'crow'].includes(s.method);
         expect(ok, `${m.id}/${s.method} has no breed that can do it`).toBe(true);
       }
     }
