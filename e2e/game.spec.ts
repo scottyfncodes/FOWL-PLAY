@@ -411,3 +411,31 @@ test('breeding costs feed and the egg waits for an outing', async ({ page }) => 
   await expect(page.locator('.nav .badge')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('rapid taps on the pads cannot zoom the page on a phone', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'double-tap zoom is a touch behaviour');
+  await completeWelcome(page);
+  await page.click('.head-out button:has-text("Head out")');
+  await page.click('.picker-foot .btn.primary');
+  await expect(page.locator('.pad-btn.peck')).toBeVisible();
+  // Safari zooms on the second of two quick taps unless touchend is cancelled. Check every place a thumb lands.
+  const cancelled = await page.evaluate(() => {
+    const targets = ['.pad-btn.peck span', '.pad-btn.peck', '.pad-btn.jump span', '.pad-right', '.stick-zone', '.farm-canvas'].map((sel) => document.querySelector(sel)!);
+    return targets.map((el) => {
+      const ev = new TouchEvent('touchend', { bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+  });
+  expect(cancelled).toEqual([true, true, true, true, true, true]);
+  // The pause button is a real button: its tap still goes through.
+  const pause = await page.evaluate(() => {
+    const ev = new TouchEvent('touchend', { bubbles: true, cancelable: true });
+    document.querySelector('.farm-hud button:last-child')!.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  expect(pause).toBe(false);
+  // Pecking still works after quick taps.
+  for (let i = 0; i < 4; i++) await page.locator('.pad-btn.peck').tap();
+  expect(errors).toEqual([]);
+});
