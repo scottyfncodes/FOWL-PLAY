@@ -24,9 +24,36 @@ export interface ChickenLook {
   grippy: boolean;
 }
 
+/** One chicken on the outing. */
+export interface FlockMemberDef {
+  /** The chicken's id in the save, if it has one. */
+  id?: string;
+  abilities: Abilities;
+  look: ChickenLook;
+}
+
+export interface FlockMember extends FlockMemberDef {
+  body: ChickenBody;
+  /** Last input this chicken was given (for edge-triggered jumps). */
+  lastInput: Input;
+  /** One-off respawn point (a shore); otherwise the checkpoint is used. */
+  respawnAt: { x: number; y: number } | null;
+  zonesInside: Set<string>;
+}
+
+/** Flags set by a plate that only holds while weighed down; never saved. */
+export const HELD_FLAG = 'held:';
+
 export interface WorldOptions {
   abilities: Abilities;
   look: ChickenLook;
+  /**
+   * Up to three chickens on one outing. When given, `abilities` and `look`
+   * are ignored and the first member starts in control.
+   */
+  flock?: FlockMemberDef[];
+  /** Spawn somewhere other than the level's spawn point. */
+  spawn?: { x: number; y: number };
   /** World flags already set (doors already open). */
   flags?: Iterable<string>;
   solved?: Iterable<string>;
@@ -91,6 +118,17 @@ export function hasAbility(a: Abilities, key: string): boolean {
   return !!rec[key];
 }
 
+function newBody(a: Abilities, x: number, y: number): ChickenBody {
+  const size = bodySizeFor(a);
+  return {
+    x, y, vx: 0, vy: 0, w: size.w, h: size.h, facing: 1, onGround: false, coyote: 0, jumpBuffer: 0, flaps: 0,
+    gliding: false, swimming: false, wading: false, climbing: false, hidden: false, frozen: 0, anim: 'stand', animT: 0,
+    busy: 0, busyKind: 'none', digTo: null, odometer: 0, pushing: false,
+  };
+}
+
+const bodyRect = (c: ChickenBody): Rect => ({ x: c.x - c.w / 2, y: c.y - c.h, w: c.w, h: c.h });
+
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 function cloneEntity<T extends Entity>(e: T): T {
@@ -107,19 +145,24 @@ export class World {
   readonly loreKnown: Set<string>;
   readonly cornTaken: Set<string>;
   readonly eggsTaken: Set<string>;
-  readonly abilities: Abilities;
-  readonly look: ChickenLook;
-  readonly chicken: ChickenBody;
+  /** Everyone on the outing. Exactly one is in control at a time. */
+  readonly members: FlockMember[];
+  /** Index of the chicken the player is controlling. */
+  active = 0;
+  /** The member the physics is currently working on (the active one outside step()). */
+  private cur: FlockMember;
   /** Route the chicken used, per mission, for the solve record. */
   readonly routes: Record<string, string> = {};
   checkpoint: { x: number; y: number };
   time = 0;
   /** Whether the fox ever gave chase this outing. */
   chased = false;
+  /** A job course's finish line has been crossed. */
+  finished = false;
+  /** Mishaps (caught, floundered) so far, for job scoring. */
+  mishaps = 0;
   private events: WorldEvent[] = [];
-  private lastInput: Input = NO_INPUT;
   private glideNoteGiven = false;
-  private zonesInside = new Set<string>();
   /** Time spent shoving a board, by id. */
   private shoveTime: Record<string, number> = {};
   private idleCrow = 0;
@@ -132,8 +175,6 @@ export class World {
     this.loreKnown = new Set(opts.lore ?? []);
     this.cornTaken = new Set(opts.cornTaken ?? []);
     this.eggsTaken = new Set(opts.eggsTaken ?? []);
-    this.abilities = opts.abilities;
-    this.look = opts.look;
     for (const e of this.entities) {
       if (e.kind === 'corn' && this.cornTaken.has(e.id)) e.taken = true;
       if (e.kind === 'egg' && this.eggsTaken.has(e.id)) e.taken = true;
@@ -141,35 +182,47 @@ export class World {
       if (e.kind === 'board' && e.sets && e.sets.length > 0 && e.sets.every((f) => this.flags.has(f))) e.broken = true;
       if (e.kind === 'crows' && e.sets.some((f) => this.flags.has(f))) e.fled = true;
       if (e.kind === 'fox' && this.flags.has(e.sleepFlag)) e.state = 'asleep';
+      else if (e.kind === 'fox' && e.dozer) e.state = 'doze';
     }
-    const size = bodySizeFor(opts.abilities);
-    this.chicken = {
-      x: level.spawn.x,
-      y: level.spawn.y,
-      vx: 0,
-      vy: 0,
-      w: size.w,
-      h: size.h,
-      facing: 1,
-      onGround: false,
-      coyote: 0,
-      jumpBuffer: 0,
-      flaps: 0,
-      gliding: false,
-      swimming: false,
-      wading: false,
-      climbing: false,
-      hidden: false,
-      frozen: 0,
-      anim: 'stand',
-      animT: 0,
-      busy: 0,
-      busyKind: 'none',
-      digTo: null,
-      odometer: 0,
-      pushing: false,
-    };
-    this.checkpoint = { x: level.spawn.x, y: level.spawn.y };
+    const defs = opts.flock && opts.flock.length > 0 ? opts.flock.slice(0, 3) : [{ abilities: opts.abilities, look: opts.look }];
+    const spawn = opts.spawn ?? level.spawn;
+    this.members = defs.map((d, i) => ({ ...d, body: newBody(d.abilities, spawn.x - i * 34, spawn.y), lastInput: NO_INPUT, respawnAt: null, zonesInside: new Set<string>() }));
+    this.cur = this.members[0]!;
+    this.checkpoint = { x: spawn.x, y: spawn.y };
+  }
+
+  /** The chicken being worked on: the one in control, outside of step(). */
+  get chicken(): ChickenBody {
+    return this.cur.body;
+  }
+  get abilities(): Abilities {
+    return this.cur.abilities;
+  }
+  get look(): ChickenLook {
+    return this.cur.look;
+  }
+  get activeMember(): FlockMember {
+    return this.members[this.active]!;
+  }
+
+  /**
+   * Hand control to another chicken on the outing (the next one, by default).
+   * Refused while the current one is mid-dig, caught or floundering. The one
+   * left behind stays exactly where it is.
+   */
+  swap(to?: number): boolean {
+    if (this.members.length < 2) return false;
+    const c = this.activeMember.body;
+    if (c.busyKind === 'dig' || c.busyKind === 'caught' || c.busyKind === 'flounder') return false;
+    const next = to ?? (this.active + 1) % this.members.length;
+    if (next === this.active || next < 0 || next >= this.members.length) return false;
+    c.vx = 0;
+    c.gliding = false;
+    this.active = next;
+    this.cur = this.activeMember;
+    this.cur.lastInput = NO_INPUT;
+    this.cur.body.jumpBuffer = 0;
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -177,8 +230,7 @@ export class World {
   // -------------------------------------------------------------------------
 
   get body(): Rect {
-    const c = this.chicken;
-    return { x: c.x - c.w / 2, y: c.y - c.h, w: c.w, h: c.h };
+    return bodyRect(this.chicken);
   }
 
   /** Where the beak is. */
@@ -218,7 +270,7 @@ export class World {
   /** Record how a mission is being approached. The first route recorded wins. */
   private route(r: { mission: string; method: string; ifAbility?: string } | undefined) {
     if (!r || this.solved.has(r.mission) || this.routes[r.mission]) return;
-    if (r.ifAbility && !hasAbility(this.abilities, r.ifAbility)) return;
+    if (r.ifAbility && !r.ifAbility.split('&').every((k) => hasAbility(this.abilities, k))) return;
     this.routes[r.mission] = r.method;
   }
 
@@ -227,7 +279,17 @@ export class World {
     this.solved.add(mission);
     let used = this.routes[mission] ?? method;
     if (mission === 'foxField' && !this.routes[mission]) used = this.chased ? 'outrun' : this.abilities.sneaky ? 'sneak' : 'timing';
+    if (mission === 'den' && !this.routes[mission]) used = 'sneak';
     this.emit({ type: 'missionSolved', mission, method: used ?? 'unknown' });
+  }
+
+  /** Water that is actually there right now (a race can be drained). */
+  wet(e: Extract<Entity, { kind: 'water' }>): boolean {
+    return !e.dryFlags || !e.dryFlags.some((f) => this.flags.has(f));
+  }
+
+  doorOpen(e: Extract<Entity, { kind: 'door' }>): boolean {
+    return this.flags.has(e.flag) || (!!e.altFlag && this.flags.has(e.altFlag));
   }
 
   private gapPassable(e: Extract<Entity, { kind: 'gap' }>): boolean {
@@ -247,7 +309,7 @@ export class World {
           out.push({ rect: e, e, oneWay: !!e.oneWay });
           break;
         case 'door':
-          if (!this.flags.has(e.flag)) out.push({ rect: e, e, oneWay: false });
+          if (!this.doorOpen(e)) out.push({ rect: e, e, oneWay: false });
           break;
         case 'gap':
           if (!this.gapPassable(e)) out.push({ rect: e, e, oneWay: false });
@@ -269,7 +331,7 @@ export class World {
     const out: Rect[] = [];
     for (const e of this.entities) {
       if (e.kind === 'solid' && (!e.ifFlag || this.flags.has(e.ifFlag)) && (!e.unlessFlag || !this.flags.has(e.unlessFlag)) && !e.oneWay) out.push(e);
-      else if (e.kind === 'door' && !this.flags.has(e.flag)) out.push(e);
+      else if (e.kind === 'door' && !this.doorOpen(e)) out.push(e);
       else if (e.kind === 'board' && !e.broken) out.push(e);
       else if (e.kind === 'crate' && e !== except) out.push(e);
       else if (e.kind === 'gap' && !this.gapPassable(e)) out.push(e);
@@ -284,12 +346,29 @@ export class World {
   step(input: Input, dt: number): WorldEvent[] {
     this.events = [];
     this.time += dt;
+    // Chickens left behind keep their weight on things and their grip on posts.
+    for (const m of this.members) {
+      if (m === this.activeMember) continue;
+      this.cur = m;
+      this.stepBody(NO_INPUT, dt, false);
+    }
+    this.cur = this.activeMember;
+    this.stepBody(input, dt, true);
+    this.updatePlates();
+    this.updateCrates(dt);
+    this.updateCrows(dt);
+    this.updateFoxes(dt);
+    return this.events;
+  }
+
+  private stepBody(input: Input, dt: number, active: boolean): void {
     const c = this.chicken;
     const a = this.abilities;
+    const m = this.cur;
     c.animT += dt;
-    const jumpPressed = input.jumpPressed || (input.jump && !this.lastInput.jump);
+    const jumpPressed = input.jumpPressed || (input.jump && !m.lastInput.jump);
     const actionPressed = input.action;
-    this.lastInput = input;
+    m.lastInput = input;
     c.jumpBuffer = jumpPressed ? JUMP_BUFFER : Math.max(0, c.jumpBuffer - dt);
 
     // ---- busy states -----------------------------------------------------
@@ -315,9 +394,7 @@ export class World {
           if (!c.climbing && !c.swimming) this.moveY(dt);
           if (c.onGround) c.coyote = 0.1;
         }
-        this.updateCrates(dt);
-        this.updateFoxes(dt);
-        return this.events;
+        return;
       }
     }
     if (c.frozen > 0) {
@@ -325,9 +402,7 @@ export class World {
       c.anim = 'frozen';
       c.vx = 0;
       this.applyGravityAndMove(dt);
-      this.updateCrates(dt);
-      this.updateFoxes(dt);
-      return this.events;
+      return;
     }
 
     const run = runSpeedFor(a);
@@ -337,24 +412,29 @@ export class World {
     // ---- environment queries --------------------------------------------
     const body = this.body;
     const centre = { x: c.x, y: c.y - c.h * 0.5 };
-    const inWater = this.entities.find((e): e is Extract<Entity, { kind: 'water' }> => e.kind === 'water' && centre.x >= e.x && centre.x <= e.x + e.w && c.y >= e.y + 4);
+    const inWater = this.entities.find((e): e is Extract<Entity, { kind: 'water' }> => e.kind === 'water' && centre.x >= e.x && centre.x <= e.x + e.w && c.y >= e.y + 4 && centre.y <= e.y + e.h && this.wet(e));
     const climbZone = a.climb ? this.entities.find((e): e is Extract<Entity, { kind: 'climb' }> => e.kind === 'climb' && overlaps(body, e)) : undefined;
     const bush = this.entities.find((e): e is Extract<Entity, { kind: 'bush' }> => e.kind === 'bush' && overlaps(body, e));
 
     // ---- hiding --------------------------------------------------------------
-    c.hidden = !!bush && input.down && c.onGround && dir === 0;
+    // A chicken left crouching in a bush stays hidden.
+    c.hidden = !!bush && c.onGround && dir === 0 && (input.down || (!active && c.hidden));
 
     // ---- water ---------------------------------------------------------------
     c.swimming = false;
     c.wading = false;
     if (inWater) {
+      if (inWater.rapids) {
+        this.flounder(inWater);
+        return;
+      }
       if (inWater.deep) {
         if (a.swim) {
           c.swimming = true;
           this.route(inWater.route);
         } else {
           this.flounder(inWater);
-          return this.events;
+          return;
         }
       } else if (a.wade) {
         c.wading = true;
@@ -363,12 +443,14 @@ export class World {
         c.swimming = true;
       } else {
         this.flounder(inWater);
-        return this.events;
+        return;
       }
     }
 
     // ---- climbing ------------------------------------------------------------
-    c.climbing = false;
+    // A chicken left halfway up a post just hangs on.
+    const clinging = !active && c.climbing && !!climbZone;
+    c.climbing = clinging;
     if (climbZone && (input.up || (input.jump && !c.onGround) || (c.climbing && !c.onGround))) {
       c.climbing = true;
       this.route(climbZone.route);
@@ -390,6 +472,7 @@ export class World {
     c.gliding = false;
     if (c.climbing) {
       c.vy = input.up ? -110 : input.down ? 110 : input.jump ? -110 : 0;
+      if (clinging) c.vx = 0;
       c.flaps = a.glide ? 1 : 0;
       if (jumpPressed && dir !== 0) {
         c.climbing = false;
@@ -455,17 +538,13 @@ export class World {
       if (e.kind === 'gap' && e.route && this.gapPassable(e) && overlaps(this.body, e)) this.route(e.route);
     }
 
-    // ---- actions ---------------------------------------------------------
-    if (actionPressed) this.act();
-
-    // ---- pickups, zones, hidden things, mechanisms ------------------------
-    this.checkPickups();
-    this.checkZones();
-    this.checkHidden();
-    this.updatePlates();
-    this.updateCrates(dt);
-    this.updateCrows(dt);
-    this.updateFoxes(dt);
+    // ---- actions, pickups, zones, hidden things ---------------------------
+    if (active) {
+      if (actionPressed) this.act();
+      this.checkPickups();
+      this.checkZones();
+      this.checkHidden();
+    }
 
     // ---- animation ------------------------------------------------------
     const prev = c.anim;
@@ -478,7 +557,6 @@ export class World {
     else if (Math.abs(c.vx) > 10) c.anim = 'run';
     else c.anim = 'stand';
     if (c.anim !== prev) c.animT = 0;
-    return this.events;
   }
 
   private noteWhyNoGlide() {
@@ -630,7 +708,7 @@ export class World {
       }
       // One-way platforms hold crates too.
       for (const s of this.entities) {
-        if (s.kind === 'solid' && s.oneWay && overlaps(next, s) && e.y + e.h <= s.y + 1) landedY = landedY === null ? s.y : Math.min(landedY, s.y);
+        if (s.kind === 'solid' && s.oneWay && (!s.ifFlag || this.flags.has(s.ifFlag)) && (!s.unlessFlag || !this.flags.has(s.unlessFlag)) && overlaps(next, s) && e.y + e.h <= s.y + 1) landedY = landedY === null ? s.y : Math.min(landedY, s.y);
       }
       if (landedY !== null) {
         e.y = landedY - e.h;
@@ -649,30 +727,68 @@ export class World {
   }
 
   private updatePlates() {
-    const c = this.chicken;
     for (const e of this.entities) {
       if (e.kind !== 'plate') continue;
       const zone: Rect = { x: e.x, y: e.y - 6, w: e.w, h: e.h + 6 };
       let weight = 0;
-      const feet: Rect = { x: c.x - c.w / 2, y: c.y - 4, w: c.w, h: 6 };
-      if (c.onGround && overlaps(feet, zone)) weight += this.abilities.weight;
+      let chickens = 0;
+      let heaviest = 0;
+      let crates = 0;
+      for (const m of this.members) {
+        const c = m.body;
+        if (e.sunken) {
+          // Only one bird at a time can tread water right over it, and only a heavy one rides low enough.
+          if (c.swimming && c.x + c.w / 2 > e.x && c.x - c.w / 2 < e.x + e.w && c.y < e.y && m.abilities.weight > weight) {
+            weight = m.abilities.weight;
+            chickens = 1;
+          }
+          continue;
+        }
+        const feet: Rect = { x: c.x - c.w / 2, y: c.y - 4, w: c.w, h: 6 };
+        if (c.onGround && overlaps(feet, zone)) {
+          weight += m.abilities.weight;
+          heaviest = Math.max(heaviest, m.abilities.weight);
+          chickens += 1;
+        }
+      }
       for (const k of this.entities) {
-        if (k.kind === 'crate' && k.onGround && overlaps({ x: k.x, y: k.y + k.h - 4, w: k.w, h: 6 }, zone)) weight += 6;
+        if (k.kind === 'crate' && k.onGround && overlaps({ x: k.x, y: k.y + k.h - 4, w: k.w, h: 6 }, zone)) {
+          weight += 6;
+          crates += 1;
+        }
       }
       const pressed = weight >= e.needWeight;
+      if (pressed && chickens > 1 && heaviest < e.needWeight && crates === 0 && e.pileRoute) this.route(e.pileRoute);
       if (pressed && !e.pressed) {
         e.pressed = true;
         this.setFlags(e.sets);
         this.emit({ type: 'sfx', name: 'unlock' });
         if (e.mission) {
-          if (!this.routes[e.mission.id]) this.routes[e.mission.id] = weight > this.abilities.weight ? 'crate' : 'heavy';
+          if (!this.routes[e.mission.id]) this.routes[e.mission.id] = crates > 0 ? 'crate' : chickens > 1 ? 'pile' : 'heavy';
           this.solve(e.mission.id, e.mission.method);
         }
-      } else if (!pressed && e.pressed) {
-        // Plates latch once pressed (the chute stays open). Nothing to do.
+      } else if (!pressed && e.pressed && e.hold && !this.doorBlocked(e.sets)) {
+        // A holding plate lets go as soon as the weight comes off (unless something is standing in the doorway).
+        e.pressed = false;
+        for (const f of e.sets) this.flags.delete(f);
+        this.emit({ type: 'sfx', name: 'land' });
+        this.clue(e.clue);
       }
-      if (!pressed && c.onGround && overlaps(feet, zone) && weight < e.needWeight) this.clue(e.clue);
+      const c = this.chicken;
+      const feet: Rect = { x: c.x - c.w / 2, y: c.y - 4, w: c.w, h: 6 };
+      const onIt = e.sunken ? c.swimming && Math.abs(c.x - (e.x + e.w / 2)) < e.w / 2 + c.w / 2 : c.onGround && overlaps(feet, zone);
+      if (!pressed && onIt && weight < e.needWeight) this.clue(e.clue);
     }
+  }
+
+  /** Is a chicken or crate standing in a doorway one of these flags opens? Doors never close on anyone. */
+  private doorBlocked(flags: string[]): boolean {
+    for (const d of this.entities) {
+      if (d.kind !== 'door' || !flags.includes(d.flag)) continue;
+      if (this.members.some((m) => overlaps(bodyRect(m.body), d))) return true;
+      if (this.entities.some((k) => k.kind === 'crate' && overlaps(k, d))) return true;
+    }
+    return false;
   }
 
   private breakBoard(b: Board) {
@@ -840,9 +956,9 @@ export class World {
     for (const e of this.entities) {
       if (e.kind !== 'zone') continue;
       const inside = overlaps(body, e) && (!e.onGroundOnly || this.chicken.onGround);
-      const was = this.zonesInside.has(e.id);
+      const was = this.cur.zonesInside.has(e.id);
       if (inside && !was) {
-        this.zonesInside.add(e.id);
+        this.cur.zonesInside.add(e.id);
         if (e.discover && !this.discovered.has(e.discover)) {
           this.discovered.add(e.discover);
           this.emit({ type: 'missionDiscovered', mission: e.discover });
@@ -855,11 +971,15 @@ export class World {
           if (fresh.length && e.setsIf === 'curious') this.emit({ type: 'thought', text: 'Hm. What is that?' });
         }
         if (e.exit) this.emit({ type: 'exit' });
+        if (e.finish && !this.finished) {
+          this.finished = true;
+          this.emit({ type: 'finish' });
+        }
         if (e.scary && a.skittish) {
           this.chicken.frozen = 0.8;
           this.lore('skittishFreeze');
         }
-      } else if (!inside && was) this.zonesInside.delete(e.id);
+      } else if (!inside && was) this.cur.zonesInside.delete(e.id);
     }
   }
 
@@ -916,10 +1036,14 @@ export class World {
       const dx = c.x - e.x;
       const dist = Math.abs(dx);
       const inField = c.x > e.minX - 60 && c.x < e.maxX + 60;
-      // A sneaky chicken is never noticed; the fox only reacts if they actually collide.
-      const sight = a.sneaky ? 0 : e.sight;
+      // A sneaky chicken is never noticed (unless the fox goes by smell); the fox only reacts if they actually collide.
+      const unseen = a.sneaky && !e.nose;
+      const sight = unseen ? 0 : e.sight;
       const aboveGround = c.y > GROUND_Y - 120 && c.y <= GROUND_Y + 8;
-      const visible = !c.hidden && inField && c.busyKind !== 'caught' && Math.sign(dx) === e.facing && dist < sight && aboveGround;
+      const lookingAt = Math.sign(dx) === e.facing;
+      const visible = !c.hidden && inField && c.busyKind !== 'caught' && lookingAt && dist < sight && aboveGround;
+      /** Only a chicken on the ground can be grabbed; jumping over a fox is legal, unless it pounces. */
+      const grabbable = c.busyKind !== 'caught' && (e.pounce ? aboveGround : c.y > GROUND_Y - 34);
       /** Foxes take a moment to turn around; a chicken can use that. */
       const face = (want: 1 | -1) => {
         if (e.facing === want) {
@@ -932,30 +1056,48 @@ export class World {
           e.turn = 0;
         }
       };
+      const notice = () => {
+        e.state = 'chase';
+        e.turn = 0;
+        this.chased = true;
+        this.emit({ type: 'sfx', name: 'fox' });
+        if (a.skittish) {
+          c.frozen = 0.7;
+          this.lore('skittishFreeze');
+        }
+      };
       switch (e.state) {
+        case 'doze': {
+          if (visible) {
+            // A dozing fox takes a moment to get up. That moment is all a quick chicken needs.
+            e.state = 'stir';
+            e.timer = 0.65;
+            this.emit({ type: 'sfx', name: 'fox' });
+          }
+          break;
+        }
+        case 'stir': {
+          e.timer -= dt;
+          if (e.timer <= 0) {
+            notice();
+            e.facing = dx > 0 ? 1 : -1;
+          }
+          break;
+        }
         case 'patrol': {
           e.x += e.facing * e.patrolSpeed * dt;
           if (e.x > e.maxX) e.facing = -1;
           if (e.x < e.minX) e.facing = 1;
-          if (a.sneaky && !c.hidden && dist < (c.w + 20) / 2 && aboveGround && c.y > GROUND_Y - 34 && c.busyKind !== 'caught') {
+          if (unseen && !c.hidden && dist < (c.w + 20) / 2 && grabbable && (e.pounce || c.y > GROUND_Y - 34)) {
             this.caught(e);
             break;
           }
-          if (visible) {
-            e.state = 'chase';
-            e.turn = 0;
-            this.chased = true;
-            this.emit({ type: 'sfx', name: 'fox' });
-            if (a.skittish) {
-              c.frozen = 0.7;
-              this.lore('skittishFreeze');
-            }
-          }
+          if (visible) notice();
           break;
         }
         case 'chase': {
           face(dx > 0 ? 1 : -1);
-          if (a.brave && a.strength >= 3 && dist < 70 && c.facing === -e.facing && c.onGround) {
+          if (!e.unflinching && a.brave && a.strength >= 3 && dist < 70 && c.facing === -e.facing && c.onGround) {
             e.state = 'flinch';
             e.timer = 1.2;
             this.route({ mission: e.mission, method: 'brave' });
@@ -967,8 +1109,7 @@ export class World {
             e.state = 'return';
             break;
           }
-          // Only a chicken on the ground can be grabbed; jumping over a fox is legal.
-          if (dist < (c.w + 26) / 2 && c.y > GROUND_Y - 34 && c.busyKind !== 'caught') this.caught(e);
+          if (dist < (c.w + 26) / 2 && grabbable) this.caught(e);
           break;
         }
         case 'flinch': {
@@ -994,11 +1135,14 @@ export class World {
           break;
         }
         case 'return': {
-          const home = (e.minX + e.maxX) / 2;
+          const home = e.home ?? (e.minX + e.maxX) / 2;
           const d = home - e.x;
           e.facing = d > 0 ? 1 : -1;
           e.x += e.facing * e.patrolSpeed * 1.4 * dt;
-          if (Math.abs(d) < 10) e.state = 'patrol';
+          if (Math.abs(d) < 10) {
+            e.state = e.dozer ? 'doze' : 'patrol';
+            if (e.dozer) e.facing = e.dozeFacing ?? -1;
+          }
           if (visible && !c.hidden) e.state = 'chase';
           break;
         }
@@ -1018,9 +1162,16 @@ export class World {
     c.vx = 0;
     c.vy = 0;
     fox.state = 'return';
+    this.mishaps += 1;
     this.emit({ type: 'caught', by: fox.id });
-    const why = this.abilities.speed >= 5 ? 'Nearly outran it. Nearly.' : 'The fox is faster than this chicken. Faster, sneakier or braver would help. Or a smaller way round.';
-    this.clue({ mission: fox.mission, id: 'caught', text: why });
+    const why = fox.dozer
+      ? fox.nose
+        ? 'It was up and after me before I got clear. Only a really fast chicken gets away from that one.'
+        : 'It saw me coming. Something it would not notice might get past, or something under the ground.'
+      : this.abilities.speed >= 5
+        ? 'Nearly outran it. Nearly.'
+        : 'The fox is faster than this chicken. Faster, sneakier or braver would help. Or a smaller way round.';
+    this.clue({ mission: fox.mission, id: fox.dozer ? `caught-${fox.id}` : 'caught', text: why });
   }
 
   private flounder(water: Extract<Entity, { kind: 'water' }>) {
@@ -1032,20 +1183,19 @@ export class World {
     c.vx = 0;
     c.vy = 0;
     c.y = water.y + c.h * 0.6;
+    this.mishaps += 1;
     this.emit({ type: 'flounder' });
     this.emit({ type: 'sfx', name: 'splash' });
     if (this.look.webbed && (this.look.fluffy || this.look.silkie)) this.lore('fluffySink');
     this.clue(water.clue);
     const far = water.shore2 && c.x > water.x + water.w / 2 ? water.shore2 : water.shore;
-    this.respawnAt = { x: far.x, y: far.y };
+    this.cur.respawnAt = { x: far.x, y: far.y };
   }
-  /** One-off respawn point (a shore); otherwise the checkpoint is used. */
-  private respawnAt: { x: number; y: number } | null = null;
 
   private respawn() {
     const c = this.chicken;
-    const at = this.respawnAt ?? this.checkpoint;
-    this.respawnAt = null;
+    const at = this.cur.respawnAt ?? this.checkpoint;
+    this.cur.respawnAt = null;
     c.x = at.x;
     c.y = at.y;
     c.vx = 0;
