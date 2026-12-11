@@ -37,7 +37,7 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
       h('div', { class: 'name' }, offer.chicken.name),
       h('div', { class: 'sub' }, b?.name ?? 'Mystery'),
       h('div', { class: 'tags' }, notableTraits(v, 3).map((t) => traitChip(t))),
-      offer.chicken.knownGenes.length ? carrierChips(offer.chicken) : h('p', { class: 'small muted offer-genes' }, 'No hidden farm genes.'),
+      offer.chicken.knownGenes.length ? carrierChips(offer.chicken) : null,
       h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: `btn sm ${canAfford ? 'primary' : ''}`, disabled: !canAfford, onclick: () => adopt() }, `Adopt · ${offer.price} corn`)),
     );
     function showOffer() {
@@ -74,8 +74,8 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
   return h(
     'div',
     null,
-    h('div', { class: 'screen-title' }, h('h1', null, 'The Hatchery'), h('span', { class: 'meta' }, `${s.corn} corn`)),
-    h('p', { class: 'lede' }, 'New breeds arrive here, sold as carriers: one copy of each hidden farm gene, listed on the card. One carrier shows nothing. Two carriers bred together can throw a chick that has it.'),
+    h('div', { class: 'screen-title' }, h('h1', null, 'The Hatchery')),
+    h('p', { class: 'lede' }, 'New breeds arrive here. Some carry a hidden farm gene, listed on the card: it does nothing for them, but breed two carriers of the same gene and a chick can have it.'),
     coopIsFull(s) ? h('div', { class: 'banner' }, h('span', { class: 'grow' }, 'The coop is full. Retire a chicken to the meadow, or extend the coop below.')) : null,
     h('div', { class: 'grid' }, offers),
     h('div', { class: 'btn-row', style: { marginTop: '10px' } }, h('button', { class: 'btn', onclick: () => {
@@ -85,6 +85,5 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
     h('p', { class: 'small muted', style: { textAlign: 'center', marginTop: '6px' } }, `Free new arrivals after ${untilFree} more hatch${untilFree === 1 ? '' : 'es'}.`),
     h('div', { class: 'section-h' }, 'Improvements'),
     ...upgrades,
-    h('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Notebook styles are Chicken Show prizes now.'),
   );
 }

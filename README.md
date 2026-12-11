@@ -13,11 +13,15 @@ Add it to your iPhone Home Screen from Safari's share sheet: it runs as a standa
 1. Take a chicken out onto **the Farm** (a side-on playground: coop yard, hedge and gate, garden, pond, barn, fox field, farmhouse).
 2. Walk into a problem. A bolted gate. A pond. A barn door. A fox. A doorbell.
 3. Poke at it. The chicken thinks out loud about what it can't do ("Too big for the gap. Something tiny could squeeze through.") and the clue goes on the problem board.
-4. Back in the **Coop**, breed towards that chicken. The breeding pen shows honest odds; the hatch reveals what the chick can do, and which hidden genes its parents must have been carrying.
+4. Back in the **Coop**, breed towards that chicken. The breeding pen shows honest odds and costs feed; the egg hatches once you have been out again, and the hatch reveals what the chick can do and which hidden genes its parents must have been carrying.
 5. Pick the chick, head out, and do it yourself: squeeze, climb, dig, glide, swim, shove, peck, outrun, hide.
-6. Every problem opens something for the whole flock, so the next problem is always a walk away.
+6. Every problem opens something for the whole flock, so the next problem is always a walk away. Past the farm, **the Woods** ask for two talents at once, and some problems take two chickens: up to three go out together and you swap between them.
 
-Every problem has several kinds of chicken that solve it. The garden gate alone yields to a tiny chicken, a springy one, a glider, a digger, a climber, or long legs that reach the latch.
+Every problem has several kinds of chicken that solve it, and finding every way in pays a bonus. The garden gate alone yields to a tiny chicken, a springy one, a glider, a digger, a climber, or long legs that reach the latch.
+
+Feed comes from the **Job Board**: three short generated courses a day, paid per star, plus a **Daily Job** that is the same course for every player, with one scored run and a shareable result.
+
+The first outing coaches the three controls (walk, jump, peck) one at a time, and **How to play** (on the farm board for new players, and in Settings) covers the loop and every control.
 
 ## What's in the box
 
@@ -39,7 +43,12 @@ npm run build      # type-check + production build into dist/
 npm run e2e        # Playwright end-to-end tests against the built site (iPhone + desktop)
 ```
 
-`tools/farmtest.mjs` plays through the first mission at iPhone size taking screenshots; `tools/playtest.mjs` walks the breeding side; `tools/gallery.ts` renders every breed; `tools/icons.mjs` regenerates the app icons from `public/icons/icon.svg`.
+Tools (the browser ones need the built site served with `npx vite preview --port 4173`):
+
+- `tools/simulate.ts` plays a typical first hour headlessly with the real rules and prints the economy; give it a file path as the third argument to write the final save (`npx vite-node tools/simulate.ts 2 25 mid.json`).
+- `tools/screens.mjs` screenshots every screen at iPhone size from a save (`node tools/screens.mjs shots mid.json mid`).
+- `tools/farmtest.mjs` plays through the first mission at iPhone size taking screenshots; `tools/playtest.mjs` walks the breeding side.
+- `tools/mutts.ts` renders random many-generation crosses to check the illustrator; `tools/gallery.ts` renders every breed; `tools/icons.mjs` regenerates the app icons from `public/icons/icon.svg`.
 
 ## Assets
 

@@ -849,11 +849,3 @@ export const BREEDS: BreedDef[] = [
 for (const b of BREEDS) Object.assign(b.genotype, ABILITY_GENES[b.id] ?? {});
 
 export const BREED_BY_ID: Record<string, BreedDef> = Object.fromEntries(BREEDS.map((b) => [b.id, b]));
-
-export function breedDef(id: string): BreedDef | undefined {
-  return BREED_BY_ID[id];
-}
-
-export function breedName(id: string): string {
-  return BREED_BY_ID[id]?.name ?? 'Mystery breed';
-}

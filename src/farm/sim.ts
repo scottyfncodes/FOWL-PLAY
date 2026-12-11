@@ -98,8 +98,6 @@ export interface ChickenBody {
   pushing: boolean;
 }
 
-export const FOX_CHASE_SPEED = 235;
-
 export function runSpeedFor(a: Abilities): number {
   return 110 + a.speed * 30;
 }

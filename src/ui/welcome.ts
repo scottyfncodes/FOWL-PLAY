@@ -61,14 +61,14 @@ export function renderWelcome(ctx: Ctx): HTMLElement {
 
   const choose = (offerId: string) => {
     sfx.hatch();
-    const report = ctx.store.commit((s) => pickSecondChicken(s, offerId));
+    // What the gift discovered goes in the Fowldex log, not over the farm: the player is about to head out.
+    ctx.store.commit((s) => pickSecondChicken(s, offerId));
     const second = ctx.state.chickens.find((c) => c.origin === 'gift');
     ctx.ui.parentA = starter.id;
     ctx.ui.parentB = second?.id ?? null;
     root.remove();
     document.getElementById('app')?.removeAttribute('inert');
     ctx.navigate('farm');
-    if (report) ctx.announce(report, second ?? null);
   };
 
   root.appendChild(page1());

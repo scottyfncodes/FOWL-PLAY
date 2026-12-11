@@ -198,8 +198,6 @@ export const LOCI: LocusDef[] = [
 
 export const LOCUS_BY_ID: Record<LocusId, LocusDef> = Object.fromEntries(LOCI.map((l) => [l.id, l])) as Record<LocusId, LocusDef>;
 
-export const LOCUS_IDS: LocusId[] = LOCI.map((l) => l.id);
-
 export type Genotype = Record<LocusId, [string, string]>;
 
 export function isValidAllele(locus: LocusId, allele: string): boolean {

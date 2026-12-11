@@ -7,6 +7,7 @@ import { viewOf, type Chicken } from '../chickens/chicken';
 import { World } from './sim';
 import { FARM_LEVEL, MISSION_X } from './level';
 import { WOODS_LEVEL, WOODS_X } from './woods';
+import { COACH_ORDER, COACH_WALK_PX, coachStep, coachText } from './coach';
 import { FarmRenderer, computeCamera, type Camera, type ChickenDrawState, type FlockDraw } from './render';
 import { spritesFor, type FrameName } from './sprites';
 import type { Input, LevelDef, WorldEvent } from './types';
@@ -32,11 +33,6 @@ function spawnBefore(level: LevelDef, x: number): { x: number; y: number } | und
   let best: { x: number; y: number } | undefined;
   for (const e of level.entities) if (e.kind === 'checkpoint' && e.x < x - 80 && (!best || e.x > best.x)) best = { x: e.x, y: e.y };
   return best;
-}
-
-/** Kept for older callers: one chicken, on the farm. */
-export function openFarm(ctx: Ctx, chickenId: string) {
-  openOuting(ctx, [chickenId], { kind: 'explore', area: 'farm' });
 }
 
 /**
@@ -96,6 +92,14 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   const hint = h('div', { class: 'action-hint', hidden: true });
   const banner = h('div', { class: 'farm-banner', hidden: true });
   const flash = h('div', { class: 'farm-flash' });
+  // The first outing coaches walk, jump, peck until breakfast is served.
+  let coaching = plan.kind === 'explore' && plan.area === 'farm' && !replay && !ctx.state.farm.missions.breakfast?.solvedAt;
+  const coachNo = h('span', { class: 'label' }, '');
+  const coachSay = h('span', null, '');
+  const coach = h('div', { class: 'coach', role: 'status', 'aria-live': 'polite', hidden: true }, coachNo, coachSay);
+  let usingKeys = !window.matchMedia('(pointer: coarse)').matches;
+  let walkedOnce = false;
+  let coachShown = '';
 
   const stickKnob = h('div', { class: 'stick-knob' });
   const stickUp = h('div', { class: 'stick-dir u' }, h('b', null, '▲'), h('i', null, 'climb'));
@@ -115,7 +119,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     { class: `farm-root ${isJob ? 'is-job' : ''} ${team.length > 1 ? 'is-party' : ''}`, role: 'application', 'aria-label': job ? job.name : plan.kind === 'explore' && plan.area === 'woods' ? 'The Woods' : 'The farm' },
     canvas,
     flash,
-    h('div', { class: 'farm-hud' }, hudRow, banner),
+    h('div', { class: 'farm-hud' }, hudRow, banner, coach),
     bubble,
     hint,
     controls,
@@ -147,6 +151,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const m = KEYMAP[e.key.toLowerCase()];
     if (!m) return;
+    usingKeys = true;
     // Let Tab move focus around a card; it only swaps chickens while playing.
     if (m === 'swap' && e.key === 'Tab' && paused) return;
     e.preventDefault();
@@ -215,6 +220,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     stickBase.classList.remove('l-on', 'r-on', 'u-on', 'd-on');
     placeStick(null, null);
   };
+  controls.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') usingKeys = false; }, true);
   padLeft.addEventListener('pointerdown', (e) => {
     if (stickId !== null) return;
     e.preventDefault();
@@ -521,6 +527,10 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
           break;
         }
         case 'missionSolved':
+          if (ev.mission === 'breakfast' && coaching) {
+            coaching = false;
+            updateCoach(false);
+          }
           stateEvents.push(ev);
           commitNeeded = true;
           break;
@@ -636,6 +646,33 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     d.alpha = c.hidden ? 0.55 : 1;
   };
 
+  const spawnX = world.chicken.x;
+  const updateCoach = (canPeck: boolean) => {
+    if (coaching && ctx.state.farm.missions.breakfast?.solvedAt) coaching = false;
+    if (!coaching) {
+      coach.hidden = true;
+      root.classList.remove('coaching');
+      for (const el of [stickBase, jumpBtn, peckBtn]) el.classList.remove('coach-target');
+      return;
+    }
+    const walked = world.chicken.x - spawnX;
+    if (walked >= COACH_WALK_PX) walkedOnce = true;
+    const step = coachStep({ walked, canPeck }, walkedOnce);
+    const key = `${step}:${usingKeys}`;
+    if (key === coachShown) return;
+    coachShown = key;
+    coachNo.textContent = `${COACH_ORDER.indexOf(step) + 1} of ${COACH_ORDER.length}`;
+    coachSay.textContent = coachText(step, usingKeys);
+    coach.hidden = false;
+    root.classList.add('coaching');
+    coach.classList.remove('pop');
+    void coach.offsetWidth;
+    coach.classList.add('pop');
+    stickBase.classList.toggle('coach-target', step === 'walk');
+    jumpBtn.classList.toggle('coach-target', step === 'jump');
+    peckBtn.classList.toggle('coach-target', step === 'peck');
+  };
+
   const frame = (now: number) => {
     if (closed) return;
     raf = requestAnimationFrame(frame);
@@ -662,6 +699,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
         hint.textContent = ah ?? '';
         peckBtn.classList.toggle('lit', !!ah);
       }
+      if (coaching) updateCoach(!!ah);
       const sh = world.stickHints();
       stickUp.classList.toggle('avail', sh.up);
       stickDown.classList.toggle('avail', sh.down);

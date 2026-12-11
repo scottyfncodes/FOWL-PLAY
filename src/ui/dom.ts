@@ -51,9 +51,3 @@ export function svgBox(svg: string, className = ''): HTMLElement {
 export function clear(el: Element) {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
-
-export function fragment(...children: Child[]): DocumentFragment {
-  const f = document.createDocumentFragment();
-  append(f, children);
-  return f;
-}

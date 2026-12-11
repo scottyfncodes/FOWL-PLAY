@@ -121,11 +121,17 @@ test('the farm: head out, play as a chicken, solve breakfast, persist the missio
     await expect(page.locator('.pad-btn.jump')).toBeVisible();
     await expect(page.locator('.pad-left')).toBeVisible();
   }
+  // The first outing is coached: walk, then jump, then peck, one at a time.
+  const coach = page.locator('.coach');
+  await expect(coach).toBeVisible();
+  await expect(coach).toContainText('1 of 3');
   // Walk right until the crate blocks us, hop up, peck the sack.
   const x0 = await chickenX(page);
   await page.keyboard.down('ArrowRight');
   for (let i = 0; i < 60 && (await chickenX(page)) < 283; i++) await page.waitForTimeout(100);
   expect(await chickenX(page)).toBeGreaterThan(x0 + 50);
+  await expect(coach).toContainText('2 of 3');
+  await expect(coach).toContainText('Space');
   // The first problem introduced itself on the way.
   await expect(page.locator('.farm-banner')).toContainText('Breakfast');
   await page.keyboard.down(' ');
@@ -136,12 +142,14 @@ test('the farm: head out, play as a chicken, solve breakfast, persist the missio
   await page.waitForTimeout(400);
   const onCrate = await page.evaluate(() => window.__fowl.farm?.chicken.y ?? 999);
   expect(onCrate).toBeLessThanOrEqual(461);
+  await expect(coach).toContainText('3 of 3');
   for (let i = 0; i < 5; i++) {
     await page.keyboard.press('e');
     await page.waitForTimeout(300);
   }
   await expect(page.locator('.farm-card.complete')).toBeVisible({ timeout: 4000 });
   await expect(page.locator('.farm-card.complete h2')).toHaveText('Breakfast served.');
+  await expect(coach).toBeHidden();
   const farm = await page.evaluate(() => window.__fowl.store.state.farm);
   expect(farm.missions.breakfast?.solvedAt).toBeTruthy();
 
@@ -235,9 +243,23 @@ test('layout has no horizontal overflow', async ({ page }) => {
   }
 });
 
-test('discoveries show as one toast, not a stack', async ({ page }) => {
+test('the farm opens clear: the welcome gift does not drop toasts over it', async ({ page }) => {
   await completeWelcome(page);
-  await expect(page.locator('.toast:not(.leaving)')).toHaveCount(1);
+  await expect(page.locator('.problem-card')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveCount(0);
+});
+
+test('How to play opens from the farm board and from Settings', async ({ page }) => {
+  await completeWelcome(page);
+  await page.click('button.link:has-text("How to play")');
+  const sheet = page.locator('.modal:has(.how)');
+  await expect(sheet.locator('.how-loop li')).toHaveCount(5);
+  await expect(sheet.locator('.how-controls tbody tr')).toHaveCount(6);
+  await sheet.locator('.modal-head .close').click();
+  await expect(sheet).toHaveCount(0);
+  await page.click('[aria-label="Settings"]');
+  await page.click('.setting-row:has-text("How to play") button');
+  await expect(page.locator('.how-loop')).toBeVisible();
 });
 
 test('the Breed button is on screen without scrolling', async ({ page }) => {

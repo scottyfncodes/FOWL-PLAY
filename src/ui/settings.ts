@@ -5,6 +5,7 @@ import { decodeSave, encodeSave } from '../save/storage';
 import { freshState } from '../state/game';
 import { setSoundEnabled } from '../audio/sfx';
 import { BREEDS } from '../data/breeds';
+import { openHowToPlay } from './howToPlay';
 import { TRAITS } from '../data/traits';
 
 export function openSettings(ctx: Ctx) {
@@ -16,6 +17,7 @@ export function openSettings(ctx: Ctx) {
     return h(
       'div',
       null,
+      h('div', { class: 'setting-row' }, h('div', null, h('b', null, 'How to play'), h('div', { class: 'small muted' }, 'The loop, and the controls.')), h('button', { class: 'btn sm', onclick: () => openHowToPlay() }, 'Open')),
       h('div', { class: 'setting-row' }, h('div', null, h('b', null, 'Sound effects'), h('div', { class: 'small muted' }, 'Little blips and hatch fanfares.')), soundToggle),
       h('div', { class: 'setting-row' }, h('div', null, h('b', null, 'Your coop'), h('div', { class: 'small muted' }, `${s.chickens.length} chickens · ${s.stats.hatches} hatched · ${Object.keys(s.discoveredBreeds).length}/${BREEDS.length} breeds · ${Object.keys(s.discoveredTraits).length}/${TRAITS.length} traits`))),
       h('div', { class: 'section-h' }, 'Back up your save'),
