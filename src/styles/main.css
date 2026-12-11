@@ -36,6 +36,8 @@
   --header-h: 48px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
   --r-common: #6e5c47;
   --r-uncommon: #41642d;
   --r-rare: #2d5a97;
@@ -48,7 +50,11 @@
 :root[data-theme='terracotta'] { --paper: #ecd6c0; --paper-2: #e0c3a6; --card: #fcf4ea; }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { height: 100%; -webkit-text-size-adjust: 100%; }
+/* Pinch zoom stays; double-tap zoom goes, so quick taps on anything never zoom the page. */
+html { height: 100%; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+/* Controls behave like controls: a long press does not select their label or open a callout. */
+button, .btn, [role='button'], .outing-row, .chicken-card, .map-stop, .nav, .toast { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+button *, [role='button'] *, .outing-row { touch-action: manipulation; }
 html, body { margin: 0; padding: 0; }
 body {
   font-family: var(--font-body);
@@ -75,7 +81,7 @@ p { margin: 0; }
 .header {
   position: sticky; top: 0; z-index: 20;
   height: calc(var(--header-h) + var(--safe-t));
-  padding: var(--safe-t) 16px 0;
+  padding: var(--safe-t) max(16px, var(--safe-r)) 0 max(16px, var(--safe-l));
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   background: var(--paper);
   border-bottom: 1px solid var(--rule-strong);
@@ -106,7 +112,7 @@ p { margin: 0; }
 .modal .icon-btn.close { border: 1px solid var(--rule-strong); width: 44px; height: 44px; font-size: 16px; }
 
 main.screen {
-  flex: 1; padding: 18px 16px calc(var(--nav-h) + var(--safe-b) + 28px);
+  flex: 1; padding: 18px max(16px, var(--safe-r)) calc(var(--nav-h) + var(--safe-b) + 28px) max(16px, var(--safe-l));
   max-width: 960px; width: 100%; margin: 0 auto;
 }
 @media (min-width: 720px) { main.screen { padding-left: 28px; padding-right: 28px; } }
@@ -114,7 +120,7 @@ main.screen {
 .nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
   height: calc(var(--nav-h) + var(--safe-b));
-  padding-bottom: var(--safe-b);
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
   display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--card);
   border-top: 1px solid var(--rule-strong);
@@ -410,7 +416,7 @@ main.screen {
 .toast { background: var(--ink); color: #fbf6ea; padding: 10px 14px 10px 12px; border-radius: var(--radius); font-size: 14px; font-weight: 700; animation: toast-in 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); max-width: 440px; width: 100%; display: flex; gap: 10px; align-items: flex-start; pointer-events: auto; cursor: pointer; }
 .toast::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 6px; background: #a89880; transform: rotate(45deg); }
 body:has(.welcome-root) .toasts, body:has(.hatch-root) .toasts { top: auto; bottom: calc(var(--safe-b) + 12px); }
-.toast.leaving { animation: fade-out 0.25s forwards; }
+.toast.leaving { animation: fade-out 0.25s forwards; pointer-events: none; }
 /* Gold: something went into the Fowldex. Blue: a new trait or ability turned up. */
 .toast.gold::before { background: var(--mustard); }
 .toast.purple::before { background: var(--egg-blue); }
@@ -650,7 +656,7 @@ body.farm-open { overflow: hidden; }
 /* touch-action is not inherited: the labels inside the pads need it too. */
 .farm-controls *, .farm-canvas { touch-action: none; }
 .farm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.farm-hud { position: absolute; left: 0; right: 0; top: 0; padding: calc(var(--safe-t) + 8px) 10px 0; pointer-events: none; z-index: 3; }
+.farm-hud { position: absolute; left: 0; right: 0; top: 0; padding: calc(var(--safe-t) + 8px) calc(var(--safe-r) + 10px) 0 calc(var(--safe-l) + 10px); pointer-events: none; z-index: 3; }
 .farm-hud-row { display: flex; align-items: center; gap: 6px; }
 .farm-chip {
   pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: var(--radius);
@@ -689,7 +695,7 @@ body.farm-open { overflow: hidden; }
 .farm-flash.go { animation: flashOut 0.5s ease-out; }
 @keyframes flashOut { from { opacity: 1; } to { opacity: 0; } }
 
-.farm-controls { position: absolute; left: 0; right: 0; bottom: 0; height: calc(170px + var(--safe-b)); padding-bottom: var(--safe-b); z-index: 4; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+.farm-controls { position: absolute; left: var(--safe-l); right: var(--safe-r); bottom: 0; height: calc(170px + var(--safe-b)); padding-bottom: var(--safe-b); z-index: 4; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
 /* The stick zone is generous and invisible; the stick appears under the thumb. */
 .stick-zone { pointer-events: auto; position: relative; flex: 1 1 auto; max-width: 340px; height: 100%; touch-action: none; }
 .stick-base {
@@ -875,4 +881,43 @@ button.farm-chip.name:disabled { cursor: default; }
   .job-star { padding: 4px; flex-direction: row; justify-content: center; gap: 6px; }
   .job-star b { font-size: 18px; }
   .farm-card .btn.big { min-height: 46px; font-size: 18px; }
+}
+/* A phone on its side has ~340 px of height: smaller pads, a shorter band, so the ground sits above the thumbs. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .farm-controls { height: calc(128px + var(--safe-b)); }
+  .stick-base { width: 104px; height: 104px; margin: -52px 0 0 -52px; left: 72px; top: calc(100% - 66px); }
+  .stick-knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+  .pad-right { margin: 0 10px 10px 0; gap: 10px; }
+  .pad-col { gap: 8px; flex-direction: row; align-items: flex-end; }
+  .pad-btn { width: 70px; height: 70px; font-size: 13px; }
+  .pad-btn.jump { width: 82px; height: 82px; }
+  .pad-btn.swap { width: 52px; height: 52px; font-size: 11px; }
+  .action-hint { bottom: calc(var(--safe-b) + 112px); }
+  /* The scene is a short band above the ground: notices go on the dirt between the stick and the pads,
+     the chicken's thoughts go up in the sky. */
+  .farm-banner {
+    position: fixed; top: auto; bottom: calc(var(--safe-b) + 8px); margin: 0; padding: 8px 12px; max-width: none; max-height: 116px; overflow: hidden;
+    left: calc(var(--safe-l) + 136px); right: calc(var(--safe-r) + 184px);
+  }
+  .is-party .farm-banner { right: calc(var(--safe-r) + 244px); }
+  .farm-banner .t { font-size: 17px; }
+  .farm-banner .d { font-size: 13px; }
+  .thought { bottom: auto; top: calc(var(--safe-t) + 54px); font-size: 14px; padding: 8px 12px; }
+}
+/* The narrowest phones (320 px): the stick and the pads must not meet. */
+@media (max-width: 360px) and (orientation: portrait) {
+  .stick-base { width: 104px; height: 104px; margin: -52px 0 0 -52px; left: 66px; }
+  .stick-knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+  .pad-right { gap: 8px; margin-right: 8px; }
+  .pad-btn { width: 70px; height: 70px; font-size: 13px; }
+  .pad-btn.jump { width: 82px; height: 82px; }
+  .pad-btn.swap { width: 52px; height: 52px; font-size: 11px; }
+  .farm-chip { padding: 0 9px; }
+  .farm-chip.mission { max-width: 34vw; }
+}
+@media (max-width: 360px) {
+  .outing-row { gap: 10px; }
+  .outing-row .outing-art { width: 64px; height: 64px; }
+  .outing-row .outing-art .art { width: 60px; height: 60px; }
+  .btn.take { min-width: 0; padding-left: 12px; padding-right: 12px; }
 }

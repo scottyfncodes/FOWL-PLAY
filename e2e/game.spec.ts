@@ -1,10 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 
 declare global {
   interface Window {
     __fowl: {
       store: { commit: (fn: (s: any) => unknown) => unknown; state: Record<string, unknown> & { chickens: unknown[]; eggs: unknown[]; corn: number; discoveredTraits: Record<string, unknown>; onboarding: string; farm: { missions: Record<string, { solvedAt: number | null; attempts: number }>; flags: string[]; clues: Record<string, string[]> } } };
-      farm?: { chicken: { x: number; y: number; anim: string; onGround: boolean }; world: { active: number; finished: boolean; members: { body: { x: number; y: number } }[] } };
+      farm?: { chicken: { x: number; y: number; anim: string; onGround: boolean }; world: { active: number; finished: boolean; members: { body: { x: number; y: number } }[] }; cam: { x: number; y: number; scale: number } | null };
     };
   }
 }
@@ -438,4 +438,55 @@ test('rapid taps on the pads cannot zoom the page on a phone', async ({ page, is
   // Pecking still works after quick taps.
   for (let i = 0; i < 4; i++) await page.locator('.pad-btn.peck').tap();
   expect(errors).toEqual([]);
+});
+
+test('phone feel: no double-tap zoom anywhere, pinch zoom kept, the egg hatches by taps', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch behaviour');
+  await completeWelcome(page);
+  // manipulation = pan and pinch zoom allowed, double-tap zoom off.
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)).toBe('manipulation');
+  const meta = await page.getAttribute('meta[name="viewport"]', 'content');
+  expect(meta).not.toContain('user-scalable=no');
+  expect(meta).not.toContain('maximum-scale');
+
+  await page.click('.nav button:has-text("Breed")');
+  await page.click('.breed-cta .btn.primary');
+  await page.click('.egg-slot .btn:has-text("Hatch")');
+  await expect(page.locator('.egg-big')).toBeVisible();
+  // A tap on the egg is taken at touchend and cancelled, so two quick ones cannot zoom.
+  const first = await page.evaluate(() => {
+    const ev = new TouchEvent('touchend', { bubbles: true, cancelable: true });
+    document.querySelector('.egg-big')!.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  expect(first).toBe(true);
+  await expect(page.locator('.hatch-stage .prompt')).toHaveText('It wobbled!');
+  // No old notice sits over the egg.
+  await expect(page.locator('.toast:not(.leaving)')).toHaveCount(0);
+  await page.locator('.egg-big').tap();
+  await page.locator('.egg-big').tap();
+  await expect(page.locator('.reveal h2')).toBeVisible({ timeout: 8000 });
+  expect(errors).toEqual([]);
+});
+
+test('on a phone held sideways the chicken walks above the controls, not under the thumb', async ({ browser }, testInfo) => {
+  test.skip(testInfo.project.name !== 'iphone', 'one landscape phone run is enough');
+  const context = await browser.newContext({ ...devices['iPhone 13 landscape'], defaultBrowserType: undefined } as never);
+  const page = await context.newPage();
+  await completeWelcome(page);
+  await page.click('.head-out button:has-text("Head out")');
+  await page.click('.picker-foot .btn.primary');
+  await expect(page.locator('.farm-root canvas')).toBeVisible();
+  await page.waitForTimeout(600);
+  const r = await page.evaluate(() => {
+    const f = window.__fowl.farm!;
+    const c = f.chicken as unknown as { x: number; y: number };
+    const cam = f.cam!;
+    const feetY = (c.y - cam.y) * cam.scale;
+    const controlsTop = document.querySelector('.farm-controls')!.getBoundingClientRect().top;
+    return { feetY, controlsTop, h: innerHeight };
+  });
+  expect(r.h).toBeLessThan(400);
+  expect(r.feetY).toBeLessThan(r.controlsTop);
+  await context.close();
 });
