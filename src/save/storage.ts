@@ -1,5 +1,7 @@
 import { sanitizeChicken, type Chicken } from '../chickens/chicken';
-import { SAVE_VERSION, freshFarm, type Egg, type FarmState, type GameState, type HatcheryOffer, type MissionProgress } from '../state/types';
+import { SAVE_VERSION, freshFarm, freshJobs, type DailyMark, type DailyResult, type Egg, type FarmState, type GameState, type HatcheryOffer, type JobResult, type JobRun, type JobsState, type MissionProgress, type Pin } from '../state/types';
+import { RETIRED_UPGRADES } from '../data/economy';
+import { MISSION_BY_ID } from '../farm/missions';
 
 export const SAVE_KEY = 'fowlplay.save';
 export const BACKUP_KEY = 'fowlplay.save.backup';
@@ -33,6 +35,25 @@ export const MIGRATIONS: ((state: Record<string, unknown>) => Record<string, unk
     const farm = isObj(state.farm) ? state.farm : {};
     return { ...state, farm: { ...farm, nextNo: Math.max(no, num(farm.nextNo, 1)) } };
   },
+  // v2 → v3: breeding costs feed and eggs wait for an outing. Eggs already in the
+  // incubator stay ready, each solved problem keeps its route as its first stamp,
+  // and the retired coop decorations are refunded.
+  (state) => {
+    let refund = 0;
+    const upgrades = isObj(state.upgrades) ? { ...state.upgrades } : {};
+    for (const [id, cost] of Object.entries(RETIRED_UPGRADES)) {
+      if (num(upgrades[id], 0) > 0) refund += cost;
+      delete upgrades[id];
+    }
+    const corn = refund ? num(state.corn, 0) + refund : state.corn;
+    const eggs = Array.isArray(state.eggs) ? state.eggs.map((e) => (isObj(e) ? { ...e, ready: true } : e)) : [];
+    const farm = isObj(state.farm) ? { ...state.farm } : {};
+    const missions = isObj(farm.missions) ? { ...farm.missions } : {};
+    for (const [id, m] of Object.entries(missions)) {
+      if (isObj(m)) missions[id] = { ...m, routes: m.solvedAt && typeof m.method === 'string' ? [m.method] : [], allRoutesAt: null };
+    }
+    return { ...state, corn, upgrades, eggs, farm: { ...farm, missions }, jobs: freshJobs(), pin: null };
+  },
 ];
 
 export function migrate(raw: Record<string, unknown>, fromVersion: number): Record<string, unknown> {
@@ -54,7 +75,7 @@ function sanitizeEgg(input: unknown, known: Set<string>): Egg | null {
   if (!parents) return null;
   const parentNames = Array.isArray(input.parentNames) && input.parentNames.length === 2 ? (input.parentNames.map(String) as [string, string]) : (['?', '?'] as [string, string]);
   if (known.has(child.id)) return null; // never duplicate a chicken that already hatched
-  return { id: input.id, parents, parentNames, seed: num(input.seed, 0), createdAt: num(input.createdAt, Date.now()), child };
+  return { id: input.id, parents, parentNames, seed: num(input.seed, 0), createdAt: num(input.createdAt, Date.now()), child, ready: input.ready !== false };
 }
 
 function sanitizeOffer(input: unknown): HatcheryOffer | null {
@@ -80,18 +101,28 @@ function sanitizeFarm(input: unknown, chickenCount: number): FarmState {
     f.nextNo = chickenCount + 1;
     return f;
   }
-  f.missions = recordOf(input.missions, (v): MissionProgress | null =>
-    isObj(v)
-      ? {
-          discoveredAt: num(v.discoveredAt, 0),
-          solvedAt: typeof v.solvedAt === 'number' ? v.solvedAt : null,
-          chickenId: typeof v.chickenId === 'string' ? v.chickenId : null,
-          chickenName: typeof v.chickenName === 'string' ? v.chickenName : null,
-          method: typeof v.method === 'string' ? v.method : null,
-          attempts: Math.max(0, Math.floor(num(v.attempts, 0))),
-        }
-      : null,
-  );
+  f.missions = {};
+  if (isObj(input.missions)) {
+    for (const [id, v] of Object.entries(input.missions)) {
+      if (!isObj(v)) continue;
+      const solvedAt = typeof v.solvedAt === 'number' ? v.solvedAt : null;
+      const method = typeof v.method === 'string' ? v.method : null;
+      const valid = new Set(MISSION_BY_ID[id]?.solutions.map((x) => x.method) ?? []);
+      const routes = [...new Set(strList(v.routes, 12).filter((r) => valid.has(r)))];
+      if (solvedAt && method && valid.has(method) && !routes.includes(method)) routes.unshift(method);
+      const p: MissionProgress = {
+        discoveredAt: num(v.discoveredAt, 0),
+        solvedAt,
+        chickenId: typeof v.chickenId === 'string' ? v.chickenId : null,
+        chickenName: typeof v.chickenName === 'string' ? v.chickenName : null,
+        method,
+        attempts: Math.max(0, Math.floor(num(v.attempts, 0))),
+        routes: solvedAt ? routes : [],
+        allRoutesAt: solvedAt && typeof v.allRoutesAt === 'number' ? v.allRoutesAt : null,
+      };
+      f.missions[id] = p;
+    }
+  }
   f.clues = recordOf(input.clues, (v) => (Array.isArray(v) ? strList(v, 40) : null));
   f.discoveredAbilities = recordOf(input.discoveredAbilities, (v) => (isObj(v) ? { at: num(v.at, 0), chickenId: String(v.chickenId ?? '') } : null));
   f.lore = recordOf(input.lore, (v) => (typeof v === 'number' ? v : null));
@@ -102,6 +133,53 @@ function sanitizeFarm(input: unknown, chickenCount: number): FarmState {
   f.outings = Math.max(0, Math.floor(num(input.outings, 0)));
   f.nextNo = Math.max(chickenCount + 1, Math.floor(num(input.nextNo, 1)));
   return f;
+}
+
+const MARKS: readonly DailyMark[] = ['clean', 'slow', 'miss'];
+
+function sanitizeJobs(input: unknown): JobsState {
+  const j = freshJobs();
+  if (!isObj(input)) return j;
+  j.results = recordOf(input.results, (v): JobResult | null =>
+    isObj(v)
+      ? {
+          name: String(v.name ?? 'A job').slice(0, 60),
+          stars: Math.max(0, Math.min(3, Math.floor(num(v.stars, 0)))),
+          best: typeof v.best === 'number' && v.best > 0 ? v.best : null,
+          par: Math.max(1, num(v.par, 30)),
+          chickenId: typeof v.chickenId === 'string' ? v.chickenId : null,
+          chickenName: typeof v.chickenName === 'string' ? v.chickenName : null,
+          at: num(v.at, 0),
+        }
+      : null,
+  );
+  j.daily = recordOf(input.daily, (v): DailyResult | null =>
+    isObj(v) && typeof v.jobId === 'string'
+      ? {
+          no: Math.floor(num(v.no, 0)),
+          jobId: v.jobId,
+          finished: v.finished === true,
+          stars: Math.max(0, Math.min(3, Math.floor(num(v.stars, 0)))),
+          time: typeof v.time === 'number' && v.time > 0 ? v.time : null,
+          par: Math.max(1, num(v.par, 30)),
+          chickenName: String(v.chickenName ?? '').slice(0, 32),
+          marks: strList(v.marks, 8).filter((m): m is DailyMark => (MARKS as readonly string[]).includes(m)),
+          at: num(v.at, 0),
+        }
+      : null,
+  );
+  j.runs = recordOf(input.runs, (byJob) =>
+    isObj(byJob) ? recordOf(byJob, (r): JobRun | null => (isObj(r) && num(r.time, 0) > 0 ? { time: num(r.time, 0), par: Math.max(1, num(r.par, 30)), at: num(r.at, 0) } : null)) : null,
+  );
+  j.done = Math.max(0, Math.floor(num(input.done, 0)));
+  return j;
+}
+
+function sanitizePin(input: unknown): Pin | null {
+  if (!isObj(input) || (input.kind !== 'mission' && input.kind !== 'job') || typeof input.id !== 'string') return null;
+  if (input.kind === 'mission' && !MISSION_BY_ID[input.id]) return null;
+  const needs = Array.isArray(input.needs) ? input.needs.filter(Array.isArray).map((w) => strList(w, 6)).slice(0, 8) : undefined;
+  return { kind: input.kind, id: input.id, name: String(input.name ?? '').slice(0, 60), ...(needs ? { needs } : {}) };
 }
 
 /** Turn an untrusted object into a fully valid GameState, dropping anything broken. */
@@ -185,6 +263,8 @@ export function sanitizeState(input: unknown, fresh: () => GameState): GameState
     settings: { sound: settings.sound !== false },
     starterId: typeof input.starterId === 'string' ? input.starterId : null,
     farm,
+    jobs: sanitizeJobs(input.jobs),
+    pin: sanitizePin(input.pin),
   };
 }
 

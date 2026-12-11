@@ -10,21 +10,23 @@ type Spec = Partial<Record<LocusId, string>>;
  * Design notes:
  * - Every starter and welcome-pick breed carries one springy and one long-leg
  *   gene without showing either, so the very first pairings can throw a chick
- *   that solves the first real problem.
+ *   that solves the first real problem. That is all the starters are seeded
+ *   with: every other farm gene comes from the Hatchery (sold as carriers),
+ *   a found egg, or luck.
  * - Bantams and light Mediterranean breeds tend to have big wings; heavy
  *   breeds tend to be brawny and slow. This is a toy, not poultry science.
  */
 export const ABILITY_GENES: Record<string, Spec> = {
   // --- starters -----------------------------------------------------------
   australorp: { speed: 'qk/av', legLen: 'L+/lg', brawn: 'Bw/bw+', spring: 'jp+/Jp', nerve: 'steady/steady', habit: 'plain/plain' },
-  orpington: { speed: 'sl/sl', legLen: 'L+/lg', brawn: 'Bw/bw+', spring: 'jp+/Jp', web: 'wb+/wb', nerve: 'steady/brave', habit: 'greedy/plain' },
+  orpington: { speed: 'sl/sl', legLen: 'L+/lg', brawn: 'Bw/bw+', spring: 'jp+/Jp', nerve: 'steady/brave', habit: 'greedy/plain' },
   wyandotte: { speed: 'av/av', legLen: 'L+/lg', brawn: 'Bw/bw+', spring: 'jp+/Jp', nerve: 'steady/steady', habit: 'plain/plain' },
-  sussex: { speed: 'qk/av', legLen: 'L+/lg', spring: 'jp+/Jp', web: 'wb+/wb', nerve: 'steady/steady', habit: 'greedy/plain' },
-  plymouthrock: { speed: 'av/av', legLen: 'L+/lg', beak: 'Bk/bk+', dig: 'dg+/dg', spring: 'jp+/Jp', nerve: 'steady/steady', habit: 'plain/plain' },
+  sussex: { speed: 'qk/av', legLen: 'L+/lg', spring: 'jp+/Jp', nerve: 'steady/steady', habit: 'greedy/plain' },
+  plymouthrock: { speed: 'av/av', legLen: 'L+/lg', beak: 'Bk/bk+', spring: 'jp+/Jp', nerve: 'steady/steady', habit: 'plain/plain' },
   // --- welcome picks --------------------------------------------------------
-  silkie: { speed: 'sl/av', legLen: 'L+/lg', grip: 'gr/gr+', spring: 'jp+/Jp', nerve: 'steady/steady', habit: 'plain/plain' },
+  silkie: { speed: 'sl/av', legLen: 'L+/lg', spring: 'jp+/Jp', nerve: 'steady/steady', habit: 'plain/plain' },
   polish: { speed: 'av/av', legLen: 'L+/lg', wing: 'Wg/Wg', spring: 'jp+/Jp', nerve: 'steady/skittish', habit: 'plain/plain' },
-  araucana: { speed: 'qk/qk', legLen: 'L+/lg', dig: 'dg+/dg', spring: 'jp+/Jp', nerve: 'brave/steady', habit: 'plain/plain' },
+  araucana: { speed: 'qk/qk', legLen: 'L+/lg', spring: 'jp+/Jp', nerve: 'brave/steady', habit: 'plain/plain' },
   // --- everyone else --------------------------------------------------------
   brahma: { speed: 'sl/sl', brawn: 'Bw/Bw', crow: 'Cw/cw+', nerve: 'brave/steady', spring: 'jp+/Jp' },
   cochin: { speed: 'sl/sl', brawn: 'Bw/bw+', dig: 'dg/dg', nerve: 'steady/steady', habit: 'greedy/plain' },

@@ -17,6 +17,12 @@ export interface SolutionDef {
   team?: (flock: Abilities[]) => boolean;
   /** Ability words for the route's stamp ("Tiny + Swim"). */
   stamp: string;
+  /**
+   * What each chicken on the route needs, as genetics/design needs: one list
+   * per chicken. The breeding pen uses it to say who is worth pairing. Left
+   * out where a route is about luck or patience rather than genes.
+   */
+  roles?: string[][];
 }
 
 /** Does this party (one to three chickens) have what a route takes? */
@@ -77,12 +83,12 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The gate stands open for the whole flock now.',
     reward: 40,
     solutions: [
-      { method: 'gap', label: 'Squeezed through the gap under the hedge', needs: (a) => a.tiny, stamp: 'Tiny' },
-      { method: 'jump', label: 'Jumped the hedge from the wheelbarrow', needs: (a) => a.jump >= 4, stamp: 'Jump 4' },
-      { method: 'glide', label: 'Flapped over the top', needs: (a) => a.glide, stamp: 'Glide' },
-      { method: 'dig', label: 'Dug under it', needs: (a) => a.dig, stamp: 'Dig' },
-      { method: 'climb', label: 'Climbed the post', needs: (a) => a.climb, stamp: 'Climb' },
-      { method: 'latch', label: 'Reached the latch', needs: (a) => a.jump + (a.longLegs ? 1 : 0) >= 4, stamp: 'Reach 4' },
+      { method: 'gap', label: 'Squeezed through the gap under the hedge', needs: (a) => a.tiny, stamp: 'Tiny', roles: [['tiny']] },
+      { method: 'jump', label: 'Jumped the hedge from the wheelbarrow', needs: (a) => a.jump >= 4, stamp: 'Jump 4', roles: [['jump>=4']] },
+      { method: 'glide', label: 'Flapped over the top', needs: (a) => a.glide, stamp: 'Glide', roles: [['glide']] },
+      { method: 'dig', label: 'Dug under it', needs: (a) => a.dig, stamp: 'Dig', roles: [['dig']] },
+      { method: 'climb', label: 'Climbed the post', needs: (a) => a.climb, stamp: 'Climb', roles: [['climb']] },
+      { method: 'latch', label: 'Reached the latch', needs: (a) => a.jump + (a.longLegs ? 1 : 0) >= 4, stamp: 'Reach 4', roles: [['reach>=4']] },
     ],
     opens: ['gardenGate'],
   },
@@ -97,9 +103,9 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The crows have moved to the neighbours. The neighbours can deal with it.',
     reward: 35,
     solutions: [
-      { method: 'crow', label: 'Crowed them off', needs: (a) => a.crow >= 2, stamp: 'Crow 2' },
+      { method: 'crow', label: 'Crowed them off', needs: (a) => a.crow >= 2, stamp: 'Crow 2', roles: [['crow>=2']] },
       { method: 'aggressive', label: 'Picked a fight and won', needs: (a) => a.aggressive, stamp: 'Fierce' },
-      { method: 'chase', label: 'Chased them down', needs: (a) => a.brave && a.speed >= 3, stamp: 'Brave + Fast' },
+      { method: 'chase', label: 'Chased them down', needs: (a) => a.brave && a.speed >= 3, stamp: 'Brave + Fast', roles: [['brave', 'speed>=3']] },
     ],
     opens: [],
     optional: true,
@@ -115,10 +121,10 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The plank lies across the pond. Dry feet for everyone.',
     reward: 50,
     solutions: [
-      { method: 'swim', label: 'Swam across', needs: (a) => a.swim, stamp: 'Swim' },
-      { method: 'wade', label: 'Waded the shallows and hopped the stone', needs: (a) => a.wade, stamp: 'Long legs' },
-      { method: 'glide', label: 'Glided over from the bank', needs: (a) => a.glide, stamp: 'Glide' },
-      { method: 'leap', label: 'Leapt from stone to stone', needs: (a) => a.jump >= 5 && a.speed >= 4, stamp: 'Jump 5 + Fast' },
+      { method: 'swim', label: 'Swam across', needs: (a) => a.swim, stamp: 'Swim', roles: [['swim']] },
+      { method: 'wade', label: 'Waded the shallows and hopped the stone', needs: (a) => a.wade, stamp: 'Long legs', roles: [['wade']] },
+      { method: 'glide', label: 'Glided over from the bank', needs: (a) => a.glide, stamp: 'Glide', roles: [['glide']] },
+      { method: 'leap', label: 'Leapt from stone to stone', needs: (a) => a.jump >= 5 && a.speed >= 4, stamp: 'Jump 5 + Fast', roles: [['jump>=5', 'speed>=4']] },
     ],
     opens: ['pondPlank'],
   },
@@ -133,10 +139,10 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The barn door is bolted open. It smells of hay and secrets.',
     reward: 60,
     solutions: [
-      { method: 'board', label: 'Broke through the weak board', needs: (a) => a.strength >= 3 || a.beak >= 2, stamp: 'Strong or Beak' },
-      { method: 'flap', label: 'Used the cat flap', needs: (a) => a.tiny, stamp: 'Tiny' },
+      { method: 'board', label: 'Broke through the weak board', needs: (a) => a.strength >= 3 || a.beak >= 2, stamp: 'Strong or Beak', roles: [['strength>=3']] },
+      { method: 'flap', label: 'Used the cat flap', needs: (a) => a.tiny, stamp: 'Tiny', roles: [['tiny']] },
       { method: 'latch', label: 'Reached the latch', needs: (a) => a.jump + (a.longLegs ? 1 : 0) >= 6, stamp: 'Reach 6' },
-      { method: 'climb', label: 'Climbed in through the loft window', needs: (a) => a.climb, stamp: 'Climb' },
+      { method: 'climb', label: 'Climbed in through the loft window', needs: (a) => a.climb, stamp: 'Climb', roles: [['climb']] },
       { method: 'hidden', label: 'Found the old tunnel under the wall', needs: (a) => a.curious, stamp: 'Curious' },
     ],
     opens: ['barnDoor'],
@@ -152,8 +158,8 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'Grain everywhere. The back door swings open onto the field.',
     reward: 60,
     solutions: [
-      { method: 'heavy', label: 'Stood on the plate', needs: (a) => a.weight >= 5, stamp: 'Heavy' },
-      { method: 'crate', label: 'Shoved the crate onto the plate', needs: (a) => a.strength >= 2, stamp: 'Strong' },
+      { method: 'heavy', label: 'Stood on the plate', needs: (a) => a.weight >= 5, stamp: 'Heavy', roles: [['heavy']] },
+      { method: 'crate', label: 'Shoved the crate onto the plate', needs: (a) => a.strength >= 2, stamp: 'Strong', roles: [['strength>=2']] },
       { method: 'pile', label: 'Two chickens stood on it together', needs: () => false, team: (f) => f.length >= 2 && sumWeight(f) >= 5, stamp: 'Two chickens' },
     ],
     opens: ['barnBack'],
@@ -169,10 +175,10 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The fox has given up and gone to sleep. The field gate stays open.',
     reward: 80,
     solutions: [
-      { method: 'pipe', label: 'Took the drainpipe under the field', needs: (a) => a.tiny, stamp: 'Tiny' },
-      { method: 'sneak', label: 'Slipped past unnoticed', needs: (a) => a.sneaky, stamp: 'Sneaky' },
-      { method: 'outrun', label: 'Outran the fox', needs: (a) => a.speed >= 5, stamp: 'Fast 5' },
-      { method: 'brave', label: 'Stared the fox down', needs: (a) => a.brave && a.strength >= 3, stamp: 'Brave + Strong' },
+      { method: 'pipe', label: 'Took the drainpipe under the field', needs: (a) => a.tiny, stamp: 'Tiny', roles: [['tiny']] },
+      { method: 'sneak', label: 'Slipped past unnoticed', needs: (a) => a.sneaky, stamp: 'Sneaky', roles: [['sneaky']] },
+      { method: 'outrun', label: 'Outran the fox', needs: (a) => a.speed >= 5, stamp: 'Fast 5', roles: [['speed>=5']] },
+      { method: 'brave', label: 'Stared the fox down', needs: (a) => a.brave && a.strength >= 3, stamp: 'Brave + Strong', roles: [['brave', 'strength>=3']] },
       { method: 'timing', label: 'Hid in the bushes and waited for its back to turn', needs: () => true, stamp: 'Patience' },
     ],
     opens: ['fieldGate'],
@@ -188,11 +194,11 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The farmer answered the door and found a chicken. Round the back of the house, the hedge has a gap in it. The woods start there.',
     reward: 120,
     solutions: [
-      { method: 'reach', label: 'Jumped up and pressed it', needs: (a) => a.jump + (a.longLegs ? 1 : 0) >= 5, stamp: 'Reach 5' },
-      { method: 'crate', label: 'Pushed a crate under it', needs: (a) => a.strength >= 2 && a.jump >= 3, stamp: 'Strong + Jump' },
-      { method: 'climb', label: 'Climbed the trellis', needs: (a) => a.climb, stamp: 'Climb' },
-      { method: 'glide', label: 'Glided onto the porch roof from the oak', needs: (a) => a.glide && a.climb, stamp: 'Glide + Climb' },
-      { method: 'crow', label: 'Crowed until the farmer came out', needs: (a) => a.crow >= 3, stamp: 'Crow 3' },
+      { method: 'reach', label: 'Jumped up and pressed it', needs: (a) => a.jump + (a.longLegs ? 1 : 0) >= 5, stamp: 'Reach 5', roles: [['reach>=5']] },
+      { method: 'crate', label: 'Pushed a crate under it', needs: (a) => a.strength >= 2 && a.jump >= 3, stamp: 'Strong + Jump', roles: [['strength>=2', 'jump>=3']] },
+      { method: 'climb', label: 'Climbed the trellis', needs: (a) => a.climb, stamp: 'Climb', roles: [['climb']] },
+      { method: 'glide', label: 'Glided onto the porch roof from the oak', needs: (a) => a.glide && a.climb, stamp: 'Glide + Climb', roles: [['glide', 'climb']] },
+      { method: 'crow', label: 'Crowed until the farmer came out', needs: (a) => a.crow >= 3, stamp: 'Crow 3', roles: [['crow>=3']] },
     ],
     opens: [],
   },
@@ -210,9 +216,9 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The road gate is open and somebody has laid planks over the water.',
     reward: 100,
     solutions: [
-      { method: 'pipe', label: 'Swam the flooded pipe', needs: (a) => a.tiny && a.swim, stamp: 'Tiny + Swim' },
-      { method: 'glide', label: 'Climbed the oak and glided over the millpond', needs: (a) => a.climb && a.glide, stamp: 'Climb + Glide' },
-      { method: 'dive', label: 'Climbed the oak and swam the millpond', needs: (a) => a.climb && a.swim, stamp: 'Climb + Swim' },
+      { method: 'pipe', label: 'Swam the flooded pipe', needs: (a) => a.tiny && a.swim, stamp: 'Tiny + Swim', roles: [['tiny', 'swim']] },
+      { method: 'glide', label: 'Climbed the oak and glided over the millpond', needs: (a) => a.climb && a.glide, stamp: 'Climb + Glide', roles: [['climb', 'glide']] },
+      { method: 'dive', label: 'Climbed the oak and swam the millpond', needs: (a) => a.climb && a.swim, stamp: 'Climb + Swim', roles: [['climb', 'swim']] },
     ],
     opens: ['culvert'],
   },
@@ -227,8 +233,8 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The sluice gate is up and a plank crosses the pond.',
     reward: 110,
     solutions: [
-      { method: 'heavy', label: 'Trod water right over the plate', needs: (a) => a.weight >= 5 && a.swim, stamp: 'Heavy + Swim' },
-      { method: 'crate', label: 'Climbed up and shoved the crate in', needs: (a) => a.climb && a.strength >= 3, stamp: 'Climb + Strong 3' },
+      { method: 'heavy', label: 'Trod water right over the plate', needs: (a) => a.weight >= 5 && a.swim, stamp: 'Heavy + Swim', roles: [['heavy', 'swim']] },
+      { method: 'crate', label: 'Climbed up and shoved the crate in', needs: (a) => a.climb && a.strength >= 3, stamp: 'Climb + Strong 3', roles: [['climb', 'strength>=3']] },
     ],
     opens: ['sluice'],
   },
@@ -244,7 +250,7 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The weir gate is pinned open. A plank runs under the walkway.',
     reward: 130,
     solutions: [
-      { method: 'swim', label: 'A heavy hen held the gate while a swimmer went through', needs: () => false, team: (f) => f.some((a, i) => a.swim && others(f, i).some((h) => h.weight >= 5)), stamp: 'Heavy, then Swim' },
+      { method: 'swim', label: 'A heavy hen held the gate while a swimmer went through', needs: () => false, team: (f) => f.some((a, i) => a.swim && others(f, i).some((h) => h.weight >= 5)), stamp: 'Heavy, then Swim', roles: [['swim'], ['heavy']] },
       { method: 'pile', label: 'Two hens held the gate together while a third swam', needs: () => false, team: (f) => f.length >= 3 && f.some((a, i) => a.swim && sumWeight(others(f, i)) >= 5), stamp: 'Two holders, then Swim' },
     ],
     opens: ['weir'],
@@ -260,8 +266,8 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'Both foxes are asleep. They have earned it.',
     reward: 140,
     solutions: [
-      { method: 'sneak', label: 'Outran one fox and tiptoed past the other', needs: (a) => a.speed >= 5 && a.sneaky, stamp: 'Fast 5 + Sneaky' },
-      { method: 'dig', label: 'Outran one fox and dug under the other', needs: (a) => a.speed >= 5 && a.dig, stamp: 'Fast 5 + Dig' },
+      { method: 'sneak', label: 'Outran one fox and tiptoed past the other', needs: (a) => a.speed >= 5 && a.sneaky, stamp: 'Fast 5 + Sneaky', roles: [['speed>=5', 'sneaky']] },
+      { method: 'dig', label: 'Outran one fox and dug under the other', needs: (a) => a.speed >= 5 && a.dig, stamp: 'Fast 5 + Dig', roles: [['speed>=5', 'dig']] },
     ],
     opens: ['den'],
   },
@@ -277,8 +283,8 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The wheel turns again. Past the mill the woods carry on, further than anybody has walked.',
     reward: 160,
     solutions: [
-      { method: 'tiny', label: 'One held the sluice shut while a tiny one went through the arch', needs: () => false, team: (f) => f.some((a, i) => a.tiny && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Tiny' },
-      { method: 'dig', label: 'One held the sluice shut while a digger went under the wall', needs: () => false, team: (f) => f.some((a, i) => a.dig && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Dig' },
+      { method: 'tiny', label: 'One held the sluice shut while a tiny one went through the arch', needs: () => false, team: (f) => f.some((a, i) => a.tiny && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Tiny', roles: [['tiny'], ['climb']] },
+      { method: 'dig', label: 'One held the sluice shut while a digger went under the wall', needs: () => false, team: (f) => f.some((a, i) => a.dig && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Dig', roles: [['dig'], ['climb']] },
     ],
     opens: ['race'],
   },

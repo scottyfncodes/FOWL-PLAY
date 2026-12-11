@@ -165,6 +165,7 @@ describe('hidden genes proven by breeding', () => {
     b.genotype.legLen = ['L+', 'lg'];
     s.chickens.push(a, b);
     s.upgrades.coop = 30; // plenty of roosts for the trial
+    s.corn = 10000; // and feed
     registerChicken(s, a, false);
     registerChicken(s, b, false);
     // Breed until a long-legged chick appears (25% per egg).
@@ -172,6 +173,7 @@ describe('hidden genes proven by breeding', () => {
     for (let seed = 1; seed < 60 && !proven; seed++) {
       const egg = breed(s, a, b, seed);
       if (!egg) break;
+      egg.ready = true;
       const res = hatch(s, egg.id);
       if (res && res.chicken.genotype.legLen[0] === 'lg' && res.chicken.genotype.legLen[1] === 'lg') {
         expect(res.report.provenCarriers.map((p) => p.parentId).sort()).toEqual([a.id, b.id].sort());

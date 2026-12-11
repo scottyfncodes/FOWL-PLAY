@@ -45,14 +45,15 @@ describe('the first breeding loop', () => {
         }
       }
     }
-    expect(routes.size).toBeGreaterThanOrEqual(3);
+    // Starters are seeded for this gate and nothing else: springy legs or long legs.
     expect(routes.has('jump')).toBe(true);
+    expect(routes.has('latch')).toBe(true);
   });
 });
 
 describe('designed breeding lines', () => {
-  it('two ordinary swim carriers (Orpington × Sussex) can produce a swimmer', () => {
-    const kids = offspring(make('orpington').genotype, make('sussex').genotype, 800);
+  it('two ordinary swim carriers (Marans × Barnevelder) can produce a swimmer', () => {
+    const kids = offspring(make('marans').genotype, make('barnevelder').genotype, 800);
     expect(kids.some((a) => a.swim)).toBe(true);
     expect(kids.filter((a) => a.swim).length / kids.length).toBeLessThan(0.3);
   });
@@ -61,9 +62,9 @@ describe('designed breeding lines', () => {
     const kids = offspring(make('polish').genotype, make('serama').genotype, 400);
     expect(kids.some((a) => a.glide)).toBe(true);
   });
-  it('a Silkie cannot climb but its chicks with a Plymouth Rock can', () => {
-    expect(abilitiesOf(viewOf(make('silkie')).phenotype).climb).toBe(false);
-    const kids = offspring(make('silkie').genotype, make('plymouthrock').genotype, 300);
+  it('an Icelandic only carries climbing grip, but its chicks with a Spitzhauben climb', () => {
+    expect(abilitiesOf(viewOf(make('icelandic')).phenotype).climb).toBe(false);
+    const kids = offspring(make('icelandic').genotype, make('spitzhauben').genotype, 300);
     expect(kids.some((a) => a.climb)).toBe(true);
   });
   it('a fox-outrunning chicken takes stacking: Araucana line plus long legs', () => {

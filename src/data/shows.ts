@@ -7,6 +7,8 @@ export interface ShowEntryInput {
   rarity: RarityInfo;
   generation: number;
   breedCount: number;
+  /** 0..100 from the chicken's best Job Board runs (see state/jobs). */
+  agility: number;
 }
 
 export interface ShowCategory {
@@ -107,6 +109,14 @@ export const SHOW_CATEGORIES: ShowCategory[] = [
     score: ({ phenotype: p }) => clamp(sizeIdx(p) * 14 + densityIdx(p) * 3 + (p.legFeathering === 'heavy' ? 4 : 0) + (p.eggSize === 'jumbo' ? 6 : 0) + (p.shape === 'upright' ? 4 : 0)),
     praise: 'The judge asked whether it was, technically, still a chicken. It is. Barely.',
     shrug: 'The judge picked it up with one hand. Next.',
+  },
+  {
+    id: 'agility',
+    name: 'Agility Trial',
+    blurb: "Scored from this chicken's three best Job Board runs against par.",
+    score: ({ agility }) => clamp(agility),
+    praise: 'The judge started the stopwatch late and the chicken still beat it.',
+    shrug: 'The judge checked the stopwatch twice. Then a calendar.',
   },
 ];
 
