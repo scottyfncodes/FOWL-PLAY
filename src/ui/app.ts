@@ -20,7 +20,7 @@ import { sfx, setSoundEnabled } from '../audio/sfx';
 import { applyTheme } from './theme';
 import type { DiscoveryReport } from '../state/game';
 import type { Chicken } from '../chickens/chicken';
-import { openFarm } from '../farm/play';
+import { openOuting, type OutingPlan } from '../farm/play';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'farm', label: 'Farm' },
@@ -43,7 +43,7 @@ const SETTINGS_ICON = ICON('<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="
 
 
 export class App implements Ctx {
-  ui: UiState = { tab: 'farm', parentA: null, parentB: null, coopSort: 'newest', showMeadow: false, almanacTab: 'flock', hatcheryTab: 'hatchery', highlightId: null, outingChickenId: null };
+  ui: UiState = { tab: 'farm', parentA: null, parentB: null, coopSort: 'newest', showMeadow: false, almanacTab: 'flock', hatcheryTab: 'hatchery', highlightId: null, outingChickenId: null, area: 'farm' };
   private root: HTMLElement;
   private main: HTMLElement;
   private cornEl: HTMLElement;
@@ -116,7 +116,7 @@ export class App implements Ctx {
     requestAnimationFrame(() => window.scrollTo({ top: y }));
     this.navEl.replaceChildren(
       ...TABS.map((t) =>
-        h('button', { class: t.id === this.ui.tab ? 'active' : '', 'aria-current': t.id === this.ui.tab ? 'page' : undefined, onclick: () => { sfx.tap(); this.navigate(t.id); } }, h('span', { class: 'ico', 'aria-hidden': 'true', html: TAB_ICONS[t.id] }), t.label, t.id === 'breed' && s.eggs.length > 0 ? h('span', { class: 'badge' }, String(s.eggs.length)) : null),
+        h('button', { class: t.id === this.ui.tab ? 'active' : '', 'aria-current': t.id === this.ui.tab ? 'page' : undefined, onclick: () => { sfx.tap(); this.navigate(t.id); } }, h('span', { class: 'ico', 'aria-hidden': 'true', html: TAB_ICONS[t.id] }), t.label, t.id === 'breed' && s.eggs.some((e) => e.ready) ? h('span', { class: 'badge' }, String(s.eggs.filter((e) => e.ready).length)) : null),
       ),
     );
     const cornSpan = this.cornEl.lastElementChild as HTMLElement;
@@ -148,13 +148,13 @@ export class App implements Ctx {
     this.navigate('breed');
   }
 
-  playAs(chickenId: string) {
+  playAs(chickenIds: string | string[], plan?: OutingPlan) {
     closeAllModals();
-    openFarm(this, chickenId);
+    openOuting(this, Array.isArray(chickenIds) ? chickenIds : [chickenIds], plan ?? { kind: 'explore', area: this.ui.area });
   }
 
-  chooseOuting() {
-    openOutingPicker(this);
+  chooseOuting(plan?: OutingPlan) {
+    openOutingPicker(this, plan);
   }
 
   openSettings() {

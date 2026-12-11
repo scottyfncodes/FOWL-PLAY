@@ -21,7 +21,7 @@ import { nameEditor } from './nameEditor';
  */
 export function openHatchOverlay(ctx: Ctx, eggId: string) {
   const egg = ctx.state.eggs.find((e) => e.id === eggId);
-  if (!egg) return;
+  if (!egg || !egg.ready) return;
   const parentA = chickenById(ctx.state, egg.parents[0]);
   const eggView = parentA ? viewOf(parentA) : viewOf(egg.child);
 

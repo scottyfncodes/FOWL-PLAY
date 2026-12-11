@@ -382,7 +382,7 @@ export const JOB_STAR_PAY = 12;
 /** How a need reads on a card. */
 export function needLabel(need: string): string {
   const m = /^(\w+)>=(\d+)$/.exec(need);
-  const names: Record<string, string> = { tiny: 'Tiny', heavy: 'Heavy', swim: 'Swim', glide: 'Glide', climb: 'Climb', dig: 'Dig', wade: 'Long legs', sneaky: 'Sneaky', jump: 'Jump', strength: 'Strong', speed: 'Fast', beak: 'Beak' };
+  const names: Record<string, string> = { tiny: 'Tiny', heavy: 'Heavy', swim: 'Swim', glide: 'Glide', climb: 'Climb', dig: 'Dig', wade: 'Long legs', sneaky: 'Sneaky', jump: 'Jump', strength: 'Strong', speed: 'Fast', beak: 'Beak', reach: 'Reach', brave: 'Brave', crow: 'Crow', weight: 'Weight' };
   if (m) return `${names[m[1]!] ?? m[1]} ${m[2]}`;
   return names[need] ?? need;
 }

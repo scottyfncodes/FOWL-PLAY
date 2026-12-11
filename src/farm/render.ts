@@ -1,5 +1,7 @@
-import { GROUND_Y, WORLD_H, type Entity, type Prop, type Rect } from './types';
-import type { World } from './sim';
+import { GROUND_Y, WORLD_H, type Entity, type LevelDef, type Prop, type Rect } from './types';
+
+type LevelTheme = NonNullable<LevelDef['theme']>;
+import type { ChickenBody, World } from './sim';
 import { drawSprite, type FrameName, type SpriteSet } from './sprites';
 
 /**
@@ -71,6 +73,12 @@ export interface ChickenDrawState {
   squashX: number;
   squashY: number;
   alpha: number;
+}
+
+/** One chicken on the outing, as the renderer needs it (same order as world.members). */
+export interface FlockDraw {
+  sprites: SpriteSet;
+  state: ChickenDrawState;
 }
 
 /**
@@ -199,13 +207,14 @@ export class FarmRenderer {
   // Main draw
   // -------------------------------------------------------------------------
 
-  draw(world: World, cam: Camera, sprites: SpriteSet, chick: ChickenDrawState, dt: number) {
+  draw(world: World, cam: Camera, flock: FlockDraw[], dt: number) {
     this.time += dt;
     this.updateParticles(dt);
     const ctx = this.ctx;
     const { dpr } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.drawSky(cam);
+    const theme: LevelTheme = world.level.theme ?? 'farm';
+    this.drawSky(cam, theme);
     ctx.setTransform(dpr * cam.scale, 0, 0, dpr * cam.scale, -cam.x * dpr * cam.scale, -cam.y * dpr * cam.scale);
     const view: Rect = { x: cam.x - 60, y: cam.y - 60, w: cam.viewW / cam.scale + 120, h: cam.viewH / cam.scale + 120 };
     const visible = (r: Rect) => r.x < view.x + view.w && r.x + r.w > view.x && r.y < view.y + view.h && r.y + r.h > view.y;
@@ -220,7 +229,7 @@ export class FarmRenderer {
     for (const e of world.entities) {
       if (!('x' in e)) continue;
       switch (e.kind) {
-        case 'water': if (visible(e)) this.drawWater(e); break;
+        case 'water': if (visible(e)) this.drawWater(e, world); break;
         case 'gap': if (visible(e)) this.drawGap(e, world); break;
         case 'door': if (visible(e)) this.drawDoor(e, world); break;
         case 'board': if (visible(e)) this.drawBoard(e); break;
@@ -238,12 +247,22 @@ export class FarmRenderer {
     }
     for (const p of world.level.props) this.drawPropFront(p, world, visible);
     // Bushes behind the chicken unless it is hiding in one.
-    for (const e of world.entities) if (e.kind === 'bush' && !world.chicken.hidden && visible(e)) this.drawBush(e);
+    for (const e of world.entities) if (e.kind === 'bush' && visible(e)) this.drawBush(e);
     for (const e of world.entities) if (e.kind === 'fox') this.drawFox(e, world);
 
-    this.drawChicken(world, sprites, chick);
+    // The chickens waiting about first, then the one in control on top of them.
+    const party = world.members.length > 1;
+    world.members.forEach((m, i) => {
+      if (i !== world.active && flock[i]) this.drawChicken(world, m.body, flock[i]!.sprites, flock[i]!.state, false, party);
+    });
+    const me = flock[world.active];
+    if (me) this.drawChicken(world, world.chicken, me.sprites, me.state, true, party);
 
-    for (const e of world.entities) if (e.kind === 'bush' && world.chicken.hidden && visible(e)) this.drawBush(e);
+    // A chicken hiding in a bush is in the bush: draw the leaves over it.
+    for (const m of world.members) {
+      if (!m.body.hidden) continue;
+      for (const e of world.entities) if (e.kind === 'bush' && m.body.x > e.x && m.body.x < e.x + e.w && visible(e)) this.drawBush(e);
+    }
     this.drawParticles();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -252,12 +271,12 @@ export class FarmRenderer {
   // Backdrop
   // -------------------------------------------------------------------------
 
-  private drawSky(cam: Camera) {
+  private drawSky(cam: Camera, theme: LevelTheme) {
     const ctx = this.ctx;
     const g = ctx.createLinearGradient(0, 0, 0, cam.viewH);
-    g.addColorStop(0, PAL.sky2);
-    g.addColorStop(0.7, PAL.sky1);
-    g.addColorStop(1, '#efdcb8');
+    g.addColorStop(0, theme === 'woods' ? '#bcd3c4' : PAL.sky2);
+    g.addColorStop(0.7, theme === 'woods' ? '#e6e2c4' : PAL.sky1);
+    g.addColorStop(1, theme === 'woods' ? '#d9d2ab' : '#efdcb8');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, cam.viewW, cam.viewH);
     // sun
@@ -272,6 +291,8 @@ export class FarmRenderer {
   }
 
   private drawBackdrop(world: World, cam: Camera) {
+    const theme: LevelTheme = world.level.theme ?? 'farm';
+    if (theme === 'woods') return this.drawWoodsBackdrop(cam);
     const ctx = this.ctx;
     const horizon = GROUND_Y;
     // Far hills (parallax 0.25)
@@ -316,8 +337,18 @@ export class FarmRenderer {
         ctx.fillRect(x - 2.5, ty - 10, 5, 12);
       }
     }
-    // Back fence along the yard, behind everything (parallax 0.85)
-    {
+    // Back fence along the yard, behind everything (parallax 0.85). The paddock has posts and rails instead.
+    if (theme === 'paddock') {
+      const par = 0.85;
+      const off = cam.x * (1 - par);
+      const x0 = cam.x - 80;
+      const x1 = cam.x + cam.viewW / cam.scale + 80;
+      const start = Math.floor((x0 + off) / 120) * 120;
+      ctx.fillStyle = 'rgba(122, 94, 62, 0.55)';
+      ctx.fillRect(x0, horizon - 34, x1 - x0, 3);
+      ctx.fillRect(x0, horizon - 20, x1 - x0, 3);
+      for (let wx = start; wx <= x1 + off; wx += 120) ctx.fillRect(wx - off, horizon - 42, 5, 42);
+    } else {
       const par = 0.85;
       const off = cam.x * (1 - par);
       const x0 = cam.x - 80;
@@ -331,16 +362,63 @@ export class FarmRenderer {
         ctx.fillRect(x, horizon - 40, 6, 40);
       }
     }
+    this.drawUnderground(cam);
     // Grass strip at ground level
     ctx.fillStyle = '#9ec07a';
     ctx.fillRect(cam.x - 40, horizon - 14, cam.viewW / cam.scale + 80, 14);
-    // Solid dirt below the bottom of the world, where the portrait camera can look.
+  }
+
+  /** Solid dirt below the bottom of the world, where the portrait camera can look. */
+  private drawUnderground(cam: Camera) {
+    const ctx = this.ctx;
     const viewBottom = cam.y + cam.viewH / cam.scale + 40;
     if (viewBottom > WORLD_H - 4) {
       ctx.fillStyle = PAL.dirt;
       ctx.fillRect(cam.x - 40, WORLD_H - 4, cam.viewW / cam.scale + 80, viewBottom - WORLD_H + 4);
     }
-    void world;
+  }
+
+  /** The Woods: no hills to see past, just trunks going back into the shade. */
+  private drawWoodsBackdrop(cam: Camera) {
+    const ctx = this.ctx;
+    const horizon = GROUND_Y;
+    const x0 = cam.x - 120;
+    const x1 = cam.x + cam.viewW / cam.scale + 120;
+    const layers = [
+      { par: 0.2, gap: 70, trunk: '#9fae8c', crown: '#a9b98f', r: 46, base: horizon - 70 },
+      { par: 0.45, gap: 110, trunk: '#7d8a62', crown: '#86a06a', r: 58, base: horizon - 36 },
+      { par: 0.7, gap: 170, trunk: '#5e4a36', crown: '#6c8a52', r: 70, base: horizon - 6 },
+    ];
+    for (const l of layers) {
+      const off = cam.x * (1 - l.par);
+      const start = Math.floor((x0 + off) / l.gap) * l.gap;
+      for (let wx = start; wx <= x1 + off; wx += l.gap) {
+        const k = (((wx * 31) % 97) + 97) % 97 / 97;
+        const x = wx - off + k * l.gap * 0.4;
+        const tw = 8 + k * 8 + l.par * 10;
+        ctx.fillStyle = l.trunk;
+        ctx.fillRect(x - tw / 2, l.base - 260, tw, 260 + (horizon - l.base) + 4);
+        ctx.fillStyle = l.crown;
+        ctx.beginPath();
+        ctx.arc(x, l.base - 250, l.r * (0.8 + k * 0.4), 0, Math.PI * 2);
+        ctx.arc(x - l.r * 0.8, l.base - 220, l.r * 0.7, 0, Math.PI * 2);
+        ctx.arc(x + l.r * 0.8, l.base - 228, l.r * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Bracken along the ground line
+    ctx.fillStyle = '#7f9a5a';
+    ctx.fillRect(x0, horizon - 12, x1 - x0, 12);
+    ctx.fillStyle = '#6a8549';
+    for (let wx = Math.floor(x0 / 26) * 26; wx < x1; wx += 26) {
+      const hh = 10 + ((wx * 7) % 9);
+      ctx.beginPath();
+      ctx.moveTo(wx, horizon);
+      ctx.quadraticCurveTo(wx + 6, horizon - hh, wx + 14, horizon - hh * 0.6);
+      ctx.lineTo(wx + 9, horizon);
+      ctx.fill();
+    }
+    this.drawUnderground(cam);
   }
 
   // -------------------------------------------------------------------------
@@ -551,8 +629,43 @@ export class FarmRenderer {
     this.drawCrateBox(e.x, e.y, e.w, e.h);
   }
 
-  private drawWater(e: Extract<Entity, { kind: 'water' }>) {
+  private drawWater(e: Extract<Entity, { kind: 'water' }>, world: World) {
     const ctx = this.ctx;
+    if (!world.wet(e)) {
+      // Drained: a muddy bed with a few puddles.
+      ctx.fillStyle = '#7a6047';
+      ctx.fillRect(e.x, e.y + e.h - 14, e.w, 14);
+      ctx.fillStyle = 'rgba(127, 182, 201, 0.55)';
+      for (let x = e.x + 18; x < e.x + e.w - 20; x += 64) {
+        ctx.beginPath();
+        ctx.ellipse(x, e.y + e.h - 12, 12, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    if (e.rapids) {
+      ctx.fillStyle = PAL.waterDeep;
+      ctx.globalAlpha = 0.9;
+      ctx.fillRect(e.x, e.y, e.w, e.h);
+      ctx.globalAlpha = 1;
+      // White water racing downstream
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 2;
+      const run = (this.time * 140) % 60;
+      for (let row = 0; row < 3; row++) {
+        const y = e.y + 6 + row * 9;
+        ctx.beginPath();
+        for (let x = e.x + ((run + row * 23) % 60) - 60; x < e.x + e.w; x += 60) {
+          const a = Math.max(e.x, x);
+          const b = Math.min(e.x + e.w, x + 26);
+          if (b <= a) continue;
+          ctx.moveTo(a, y);
+          ctx.lineTo(b, y);
+        }
+        ctx.stroke();
+      }
+      return;
+    }
     ctx.fillStyle = e.deep ? PAL.waterDeep : PAL.water;
     ctx.globalAlpha = 0.85;
     ctx.fillRect(e.x, e.y, e.w, e.h);
@@ -586,7 +699,7 @@ export class FarmRenderer {
 
   private drawDoor(e: Extract<Entity, { kind: 'door' }>, world: World) {
     const ctx = this.ctx;
-    const open = world.flags.has(e.flag);
+    const open = world.doorOpen(e);
     if (e.decor === 'fence') {
       if (open) {
         ctx.save();
@@ -1353,12 +1466,11 @@ export class FarmRenderer {
   // Chicken
   // -------------------------------------------------------------------------
 
-  private drawChicken(world: World, sprites: SpriteSet, s: ChickenDrawState) {
-    const c = world.chicken;
+  private drawChicken(world: World, c: ChickenBody, sprites: SpriteSet, s: ChickenDrawState, active: boolean, party: boolean) {
     const ctx = this.ctx;
     // shadow
     if (!c.swimming && c.busyKind !== 'flounder') {
-      const groundBelow = this.groundBelow(world);
+      const groundBelow = this.groundBelow(world, c);
       const alt = Math.max(0, groundBelow - c.y);
       const k = Math.max(0.35, 1 - alt / 260);
       ctx.fillStyle = 'rgba(43,33,24,0.18)';
@@ -1374,6 +1486,17 @@ export class FarmRenderer {
       ctx.fillText('!', c.x, c.y - c.h - 18);
     }
     drawSprite(ctx, sprites, s.frame, { x: c.x, y: c.y + (c.swimming ? 6 : 0), height, facing: c.facing, rot: s.rot, squashX: s.squashX, squashY: s.squashY, alpha: s.alpha });
+    if (party && active) {
+      // An ink caret over whoever you are steering, bobbing gently.
+      const y = c.y - height - 10 + Math.sin(this.time * 4) * 2;
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 6, y - 7);
+      ctx.lineTo(c.x + 6, y - 7);
+      ctx.lineTo(c.x, y);
+      ctx.closePath();
+      ctx.fill();
+    }
     if (c.swimming) {
       ctx.fillStyle = PAL.water;
       ctx.globalAlpha = 0.6;
@@ -1384,13 +1507,12 @@ export class FarmRenderer {
     }
   }
 
-  private groundBelow(world: World): number {
-    const c = world.chicken;
+  private groundBelow(world: World, c: ChickenBody): number {
     let best = GROUND_Y + 200;
     for (const e of world.entities) {
       if (e.kind !== 'solid' && e.kind !== 'crate' && e.kind !== 'door') continue;
       if (e.kind === 'solid' && ((e.ifFlag && !world.flags.has(e.ifFlag)) || (e.unlessFlag && world.flags.has(e.unlessFlag)))) continue;
-      if (e.kind === 'door' && world.flags.has(e.flag)) continue;
+      if (e.kind === 'door' && world.doorOpen(e)) continue;
       if (c.x >= e.x && c.x <= e.x + e.w && e.y >= c.y - 1 && e.y < best) best = e.y;
     }
     return best;
