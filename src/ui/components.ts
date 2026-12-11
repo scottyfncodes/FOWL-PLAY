@@ -19,6 +19,8 @@ export function openModal(title: Child, body: (close: () => void) => Child, opts
     modalRoot = h('div', { id: 'modals' });
     document.body.appendChild(modalRoot);
   }
+  // A sheet coming up is the player starting something: notices from before step aside (they are in the Fowldex log).
+  clearToasts();
   let closed = false;
   const close = () => {
     if (closed) return;

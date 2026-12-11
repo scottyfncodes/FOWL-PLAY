@@ -98,16 +98,22 @@ export function computeCamera(world: World, viewW: number, viewH: number, prev: 
   const portrait = viewH > viewW;
   let tx = c.x + lookAhead - w / 2;
   let ty = c.y - h * (portrait ? 0.72 : 0.64);
-  if (portrait && bottomInset > 0) {
+  // How far down the camera may look: normally just past the bottom of the world, further when
+  // controls cover the bottom of the screen (the renderer fills that with solid dirt).
+  let maxTy = WORLD_H - h + 40;
+  if (bottomInset > 0) {
     // Hold the ground steady a bit above the middle-low of the screen, clear of the
     // controls, and only move when the chicken climbs high or drops below ground.
+    // A phone on its side is only ~340 px tall, so this matters most there: without it
+    // the chicken walks along under the thumb on the stick.
     const groundScreenY = Math.min(viewH * 0.64, viewH - bottomInset - 18);
     ty = GROUND_Y - groundScreenY / scale;
     ty = Math.min(ty, c.y - h * 0.4);
     ty = Math.max(ty, c.y - groundScreenY / scale);
+    maxTy = Math.max(maxTy, GROUND_Y - groundScreenY / scale);
   }
   tx = Math.max(0, Math.min(world.level.width - w, tx));
-  ty = Math.max(-120, Math.min(WORLD_H - h + 40, ty));
+  ty = Math.max(-120, Math.min(maxTy, ty));
   if (!prev || prev.scale !== scale) return { x: tx, y: ty, scale, viewW, viewH };
   const k = 1 - Math.exp(-dt * 6);
   const ky = 1 - Math.exp(-dt * 4);

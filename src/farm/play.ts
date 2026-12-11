@@ -125,7 +125,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   document.body.classList.add('farm-open');
   // Debug / e2e hook: the live world.
   const dbg = (window as unknown as { __fowl?: Record<string, unknown> }).__fowl;
-  if (dbg) dbg.farm = { world, get chicken() { return world.chicken; } };
+  if (dbg) dbg.farm = { world, get chicken() { return world.chicken; }, get cam() { return cam; } };
 
   // ---- input -----------------------------------------------------------------
   // Three sources feed one Input: keyboard, the touch stick and buttons, and a gamepad.
@@ -759,7 +759,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
         h('h2', null, def.done),
         chickenArt(viewOf(who), 'art small'),
         h('p', { class: 'lede' }, `${team.length > 1 && sol?.team ? team.map((c) => c.name).join(' and ') : who.name}: ${sol ? sol.label.toLowerCase() : 'found a way'}.`),
-        h('p', { class: 'small' }, `+${def.reward} corn · route ${routes} of ${def.solutions.length} stamped`),
+        h('p', { class: 'small' }, def.solutions.length > 1 ? `+${def.reward} corn · route ${routes} of ${def.solutions.length} stamped` : `+${def.reward} corn`),
         h('p', { class: 'small muted' }, ending),
         h('div', { class: 'farm-card-actions' }, isFarmEnd || isWoodsEnd ? null : h('button', { class: 'btn primary big', onclick: () => setOverlay(null) }, 'Keep exploring'), h('button', { class: isFarmEnd || isWoodsEnd ? 'btn primary big' : 'btn', onclick: () => close('coop') }, 'Back to the coop')),
       ),

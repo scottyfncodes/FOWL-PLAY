@@ -4,7 +4,7 @@ import { ancestryLabel, viewOf, type Chicken } from '../chickens/chicken';
 import { chickenById, hatch, type DiscoveryReport } from '../state/game';
 import type { Ctx } from './ctx';
 import { sfx } from '../audio/sfx';
-import { traitChip, notableTraits } from './components';
+import { traitChip, notableTraits, clearToasts } from './components';
 import { TRAIT_BY_ID } from '../data/traits';
 import { BREED_BY_ID } from '../data/breeds';
 import { MILESTONE_BY_ID } from '../data/milestones';
@@ -22,6 +22,7 @@ import { nameEditor } from './nameEditor';
 export function openHatchOverlay(ctx: Ctx, eggId: string) {
   const egg = ctx.state.eggs.find((e) => e.id === eggId);
   if (!egg || !egg.ready) return;
+  clearToasts();
   const parentA = chickenById(ctx.state, egg.parents[0]);
   const eggView = parentA ? viewOf(parentA) : viewOf(egg.child);
 
@@ -68,6 +69,19 @@ export function openHatchOverlay(ctx: Ctx, eggId: string) {
     }
   };
   eggEl.addEventListener('click', step);
+  // Three quick taps hatch it. On a phone, take the tap at touchend and cancel it, so Safari never reads
+  // two of them as a double-tap zoom (cancelling also drops the click that would count it twice).
+  eggEl.addEventListener('touchend', (e) => {
+    if (!e.cancelable) return;
+    e.preventDefault();
+    step();
+  }, { passive: false });
+  eggEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      step();
+    }
+  });
   eggEl.setAttribute('role', 'button');
   eggEl.setAttribute('tabindex', '0');
   eggEl.setAttribute('aria-label', 'Tap the egg to hatch it');
