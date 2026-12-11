@@ -265,6 +265,13 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   holdButton(peckBtn, () => { actionQueued = true; }, () => {});
   if (swapBtn) holdButton(swapBtn, () => swapTo(), () => {});
   for (const el of [padLeft, jumpBtn, peckBtn, swapBtn]) el?.addEventListener('contextmenu', (e) => e.preventDefault());
+  // iOS Safari zooms on a quick second tap wherever pinch zoom is allowed, and touch-action alone
+  // does not stop it on the button labels or the gaps between buttons. Cancelling touchend does.
+  // The pads and the stick run on pointer events, so they lose nothing; HUD chips and cards keep their clicks.
+  root.addEventListener('touchend', (e) => {
+    const t = e.target as Element | null;
+    if (e.cancelable && (t === canvas || t?.closest('.farm-controls'))) e.preventDefault();
+  }, { passive: false });
 
   // Gamepad (standard mapping): left stick or d-pad to move, A to jump, X or B to peck, Y or a bumper to swap, Start to pause.
   const pad = { jump: false, action: false, start: false, swap: false };
