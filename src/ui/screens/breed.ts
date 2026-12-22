@@ -2,7 +2,7 @@ import { h } from '../dom';
 import { chickenArt, chickenCard, eggArt, openModal, toast, traitChip } from '../components';
 import { ancestryLabel, viewOf, type Chicken } from '../../chickens/chicken';
 import { breed, breedCost, canBreed, chickenById, coopChickens, discoveredTraitSet, incubatorCapacity } from '../../state/game';
-import { bestPair, comboLabel, currentGoal, knownFor, oddsWords, type Goal } from '../../state/breedHelp';
+import { bestPair, comboLabel, currentGoal, knownFor, knownPair, LONG_ROAD, missingNeeds, oddsWords, worthBuying, type Goal } from '../../state/breedHelp';
 import { needLabel } from '../../farm/jobs';
 import { setPin } from '../../state/jobs';
 import { previewPairing, type BreedingPreview } from '../../genetics/breeding';
@@ -11,6 +11,13 @@ import { sfx } from '../../audio/sfx';
 import { showTraitInfo } from '../chickenDetail';
 
 const previewCache = new Map<string, BreedingPreview>();
+
+/** What to look for at the Hatchery, in words: a gene by its badge, a level as "a faster bird". */
+function lookFor(needs: string[]): string {
+  const better: Record<string, string> = { speed: 'a faster bird', strength: 'a stronger bird', jump: 'a better jumper' };
+  const words = needs.map((n) => (n.includes('>=') ? better[n.split('>=')[0]!] : undefined) ?? needLabel(n));
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words.join('');
+}
 
 export function renderBreed(ctx: Ctx): HTMLElement {
   const s = ctx.state;
@@ -135,7 +142,20 @@ export function renderBreed(ctx: Ctx): HTMLElement {
  */
 function aimPanel(ctx: Ctx, goal: Goal): HTMLElement {
   const s = ctx.state;
-  const advice = bestPair(s, goal);
+  // Working out the pair samples a few thousand eggs: do it after this frame, then draw again.
+  const advice = knownPair(s, goal);
+  if (advice === undefined) {
+    window.setTimeout(() => {
+      bestPair(ctx.state, goal);
+      if (ctx.ui.tab === 'breed') ctx.rerender();
+    }, 40);
+  }
+  // With no pair to suggest, or a role every way needs still unfilled, say what the coop lacks.
+  const missing = advice === null || goal.required?.length ? missingNeeds(s, goal) : [];
+  const alsoNeeds = advice && missing.length ? missing : [];
+  const shortOf = advice === null && !missing.length ? worthBuying(s, goal, goal.combos[0] ?? []) : [];
+  const longRoad = advice && advice.odds < LONG_ROAD ? worthBuying(s, goal, advice.combo) : [];
+  const roadNote = longRoad.length ? ` It is a long road. The Hatchery could shorten it: look for ${lookFor(longRoad)}.` : '';
   const pinned = !!s.pin;
   return h(
     'div',
@@ -146,11 +166,15 @@ function aimPanel(ctx: Ctx, goal: Goal): HTMLElement {
       { class: 'aim-combos' },
       goal.combos.map((combo, i) => h('span', { class: 'combo' }, i > 0 ? h('span', { class: 'or' }, 'or') : null, combo.map((n) => h('span', { class: 'ability' }, h('span', { class: 'n' }, needLabel(n)))))),
     ),
-    advice
+    advice === undefined
+      ? h('div', { class: 'aim-advice' }, h('p', { class: 'muted' }, 'Working out the best pair in your coop.'))
+      : advice
       ? h(
           'div',
           { class: 'aim-advice' },
-          h('p', null, `Best odds in your coop: `, h('b', null, `${advice.a.name} × ${advice.b.name}`), `, ${oddsWords(advice.odds)} for ${comboLabel(advice.combo)}.`),
+          advice.step
+            ? h('p', null, `Nobody here can hatch ${comboLabel(advice.combo)} in one go. Start with `, h('b', null, `${advice.a.name} × ${advice.b.name}`), `: their chicks carry the most of it. Keep two of those chicks and breed them together.`, roadNote, alsoNeeds.length ? ` It also takes a second chicken, and nobody here has or carries ${alsoNeeds.map(needLabel).join(' or ')}: that is one for the Hatchery.` : '')
+            : h('p', null, `Best odds in your coop: `, h('b', null, `${advice.a.name} × ${advice.b.name}`), `, ${oddsWords(advice.odds)} for ${comboLabel(advice.combo)}.`, roadNote, alsoNeeds.length ? ` It also takes a second chicken, and nobody here has or carries ${alsoNeeds.map(needLabel).join(' or ')}: that is one for the Hatchery.` : ''),
           [ctx.ui.parentA, ctx.ui.parentB].includes(advice.a.id) && [ctx.ui.parentA, ctx.ui.parentB].includes(advice.b.id)
             ? h('span', { class: 'label' }, 'in the pen')
             : h('button', { class: 'btn sm primary', onclick: () => { ctx.ui.parentA = advice.a.id; ctx.ui.parentB = advice.b.id; sfx.select(); ctx.rerender(); } }, 'Use this pair'),
@@ -158,7 +182,7 @@ function aimPanel(ctx: Ctx, goal: Goal): HTMLElement {
       : h(
           'div',
           { class: 'aim-advice' },
-          h('p', null, 'Nobody in the coop carries enough of it yet. The Hatchery sells carriers, and a found egg can bring anything.'),
+          h('p', null, missing.length ? [`Nobody in the coop has or carries `, h('b', null, missing.map(needLabel).join(' or ')), `. No pairing here can make it: the Hatchery sells birds that bring new genes, and a found egg can bring anything.`] : ['Nobody in the coop carries enough of it yet. ', shortOf.length ? ['At the Hatchery, look for ', h('b', null, lookFor(shortOf)), '. A found egg can bring anything.'] : 'The Hatchery sells carriers, and a found egg can bring anything.']),
           h('button', { class: 'btn sm', onclick: () => ctx.navigate('hatchery') }, 'To the Hatchery'),
         ),
   );

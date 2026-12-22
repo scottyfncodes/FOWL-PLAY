@@ -283,8 +283,8 @@ export const MISSIONS: MissionDef[] = [
     afterword: 'The wheel turns again. Past the mill the woods carry on, further than anybody has walked.',
     reward: 160,
     solutions: [
-      { method: 'tiny', label: 'One held the sluice shut while a tiny one went through the arch', needs: () => false, team: (f) => f.some((a, i) => a.tiny && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Tiny', roles: [['tiny'], ['climb']] },
-      { method: 'dig', label: 'One held the sluice shut while a digger went under the wall', needs: () => false, team: (f) => f.some((a, i) => a.dig && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Dig', roles: [['dig'], ['climb']] },
+      { method: 'tiny', label: 'One held the sluice shut while a tiny one went through the arch', needs: () => false, team: (f) => f.some((a, i) => a.tiny && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Tiny', roles: [['tiny'], ['climb', 'weight>=1']] },
+      { method: 'dig', label: 'One held the sluice shut while a digger went under the wall', needs: () => false, team: (f) => f.some((a, i) => a.dig && others(f, i).some((h) => h.climb && h.weight >= 1)), stamp: 'Climb, then Dig', roles: [['dig'], ['climb', 'weight>=1']] },
     ],
     opens: ['race'],
   },
