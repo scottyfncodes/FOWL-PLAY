@@ -512,3 +512,56 @@ test('on a phone held sideways the chicken walks above the controls, not under t
   expect(r.feetY).toBeLessThan(r.controlsTop);
   await context.close();
 });
+
+test('the end: the mill wheel turns, then the last page of the stud book', async ({ page }) => {
+  await completeWelcome(page);
+  // Everything but the mill race is behind this flock.
+  await page.evaluate(() =>
+    window.__fowl.store.commit((s) => {
+      const order = ['breakfast', 'gardenGate', 'pond', 'barnDoor', 'grainChute', 'foxField', 'doorbell', 'culvert', 'sluice', 'weir', 'den'];
+      const routes: Record<string, string> = { breakfast: 'peck', gardenGate: 'squeeze', pond: 'swim', barnDoor: 'board', grainChute: 'heavy', foxField: 'outrun', doorbell: 'reach', culvert: 'dive', sluice: 'crate', weir: 'swim', den: 'dig' };
+      const who = s.chickens as { id: string; name: string }[];
+      order.forEach((id, i) => {
+        const c = who[i % who.length]!;
+        s.farm.missions[id] = { discoveredAt: 1, solvedAt: 2, chickenId: c.id, chickenName: c.name, method: routes[id], attempts: 1, routes: [routes[id]], allRoutesAt: null };
+      });
+      s.farm.flags = ['gardenGate', 'pondPlank', 'barnDoor', 'barnBack', 'fieldGate', 'culvert', 'sluice', 'weir', 'den'];
+    }),
+  );
+  await page.reload();
+  await page.click('.subtabs button:has-text("The woods"), button:has-text("The woods")');
+  await expect(page.locator('button:has-text("The last page")')).toHaveCount(0);
+  await page.click('button:has-text("Head into the woods")');
+  await page.click('.picker-foot .btn.primary');
+  await page.waitForFunction(() => !!window.__fowl.farm);
+  // Down in the wheel pit, at the lever.
+  await page.evaluate(() => {
+    const w = window.__fowl.farm!.world as unknown as { chicken: { x: number; y: number; vx: number; vy: number } };
+    w.chicken.x = 5132;
+    w.chicken.y = 588;
+    w.chicken.vx = 0;
+    w.chicken.vy = 0;
+  });
+  await page.waitForTimeout(500);
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('e');
+    await page.waitForTimeout(350);
+  }
+  // The wheel is left to turn for a moment before the card covers it.
+  await expect(page.locator('.farm-card.complete')).toHaveCount(0);
+  await expect(page.locator('.farm-card.complete h2')).toHaveText('Mill wheel turning.', { timeout: 6000 });
+  await page.click('.farm-card.complete button:has-text("Read the last page")');
+  const pageEl = page.locator('.last-page');
+  await expect(pageEl.locator('h3')).toHaveText('The mill is turning.');
+  await expect(pageEl.locator('.story-lines li')).toHaveCount(12);
+  await expect(pageEl.locator('.story-lines li').first()).toContainText('Breakfast');
+  await expect(pageEl.locator('.story-lines li').last()).toContainText('The Mill Race');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await pageEl.locator('button:has-text("Close the book")').click();
+  await expect(pageEl).toHaveCount(0);
+  // It stays on the board afterwards.
+  await page.click('.subtabs button:has-text("The woods"), button:has-text("The woods")');
+  await page.click('button:has-text("The last page")');
+  await expect(page.locator('.last-page h3')).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -14,6 +14,8 @@ import { routeStamps } from '../routes';
 import type { OutingPlan } from '../../farm/play';
 import type { GameState } from '../../state/types';
 import { openHowToPlay } from '../howToPlay';
+import { openLastPage } from '../lastPage';
+import { storyDone } from '../../state/story';
 
 type Area = 'farm' | 'woods';
 
@@ -90,6 +92,7 @@ export function renderFarm(ctx: Ctx): HTMLElement {
       h('h2', null, 'Every problem solved.'),
       h('p', { class: 'lede' }, area === 'farm' ? (woods ? 'The farmer has met a chicken at the door and is thinking about it. Round the back of the house, the woods start.' : 'The farm is yours to wander.') : 'The mill is turning again and nobody knows who did it. The woods are yours to wander.'),
       nextRoutes.length ? h('p', { class: 'small', style: { marginTop: '10px' } }, `${nextRoutes.length} problem${nextRoutes.length > 1 ? 's have' : ' has'} a way in nobody has found yet. Open one on the map and try another way.`) : null,
+      storyDone(s) ? h('button', { class: 'btn', style: { marginTop: '12px' }, onclick: () => { sfx.tap(); openLastPage(ctx); } }, 'The last page') : null,
     );
   } else if (!progress) {
     const first = solvedCount === 0;

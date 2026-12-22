@@ -16,6 +16,8 @@ import { starsFor, wayLabel, type JobDef } from './jobs';
 import { chickenArt, clearToasts, toast } from '../ui/components';
 import { sfx } from '../audio/sfx';
 import { CLUE_TEXT } from './clues';
+import { storyDone } from '../state/story';
+import { openLastPage } from '../ui/lastPage';
 import { PAUSE_ICON, markCorn } from '../ui/marks';
 import type { DailyMark } from '../state/types';
 
@@ -584,7 +586,10 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
       }
       for (let i = before.solved; i < report.solved.length; i++) {
         const { mission, method } = report.solved[i]!;
-        openMissionComplete(mission, method);
+        // The mill is the last thing that happens: let the wheel be seen turning before the card covers it.
+        if (mission.id === 'mill') {
+          window.setTimeout(() => { if (!closed) openMissionComplete(mission, method); }, 2400);
+        } else openMissionComplete(mission, method);
       }
       updateMissionChip();
     }
@@ -788,7 +793,9 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     sfx.rare();
     renderer.burst(world.chicken.x, world.chicken.y - world.chicken.h, 'sparkle', 12);
     const routes = ctx.state.farm.missions[def.id]?.routes.length ?? 1;
-    const ending = isFarmEnd ? 'That was the last problem on the farm. The Woods are open: choose them on the Farm board next time you head out.' : isWoodsEnd ? 'That was the last problem in the Woods. Every problem has more than one way in: the board shows which you have not found.' : def.afterword;
+    // The first time the wheel turns, the card leads to the last page of the book.
+    const theEnd = isWoodsEnd && !replay && storyDone(ctx.state);
+    const ending = isFarmEnd ? 'That was the last problem on the farm. The Woods are open: choose them on the Farm board next time you head out.' : isWoodsEnd ? (theEnd ? 'The wheel turns again. That was the last problem anybody knows about.' : 'The wheel turns again. Every problem has more than one way in: the board shows which you have not found.') : def.afterword;
     setOverlay(
       h(
         'div',
@@ -799,7 +806,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
         h('p', { class: 'lede' }, `${team.length > 1 && sol?.team ? team.map((c) => c.name).join(' and ') : who.name}: ${sol ? sol.label.toLowerCase() : 'found a way'}.`),
         h('p', { class: 'small' }, def.solutions.length > 1 ? `+${def.reward} corn · route ${routes} of ${def.solutions.length} stamped` : `+${def.reward} corn`),
         h('p', { class: 'small muted' }, ending),
-        h('div', { class: 'farm-card-actions' }, isFarmEnd || isWoodsEnd ? null : h('button', { class: 'btn primary big', onclick: () => setOverlay(null) }, 'Keep exploring'), h('button', { class: isFarmEnd || isWoodsEnd ? 'btn primary big' : 'btn', onclick: () => close('coop') }, 'Back to the coop')),
+        h('div', { class: 'farm-card-actions' }, isFarmEnd || isWoodsEnd ? null : h('button', { class: 'btn primary big', onclick: () => setOverlay(null) }, 'Keep exploring'), theEnd ? h('button', { class: 'btn primary big', onclick: () => close('ending') }, 'Read the last page') : h('button', { class: isFarmEnd || isWoodsEnd ? 'btn primary big' : 'btn', onclick: () => close('coop') }, 'Back to the coop')),
       ),
     );
   };
@@ -855,7 +862,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   }
 
   // ---- close -------------------------------------------------------------------
-  const close = (why: 'coop' | 'switch' | 'board' | 'rerun') => {
+  const close = (why: 'coop' | 'switch' | 'board' | 'rerun' | 'ending') => {
     if (closed) return;
     closed = true;
     cancelAnimationFrame(raf);
@@ -883,6 +890,10 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     const bits: string[] = [];
     if (report.corn > 0) bits.push(`+${report.corn} corn`);
     if (warmed > 0) bits.push(`${warmed} egg${warmed > 1 ? 's' : ''} ready to hatch`);
+    if (why === 'ending') {
+      openLastPage(ctx);
+      return;
+    }
     if (bits.length || report.solved.length > 0) toast(`${team.length > 1 ? 'Everyone is' : `${team[0]!.name} is`} back in the coop. ${bits.join(' · ')}`.trim());
   };
 }

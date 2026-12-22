@@ -1238,6 +1238,114 @@ export class FarmRenderer {
         }
         break;
       }
+      case 'mill': {
+        // A stone mill with an overshot wheel on its downstream wall. The wheel stands still until
+        // the lever under the mill has been pulled (the 'race' flag), then turns for good.
+        if (!visible({ x: p.x - 30, y: 90, w: 380, h: GROUND_Y - 80 })) break;
+        const turning = world.flags.has('race');
+        const bx = p.x;
+        const bw = 190;
+        this.box(bx, 206, bw, GROUND_Y - 206, '#c4bfb5', true);
+        // courses of stone
+        ctx.strokeStyle = 'rgba(43,33,24,0.22)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let row = 0; row < 9; row++) {
+          const y = 232 + row * 30;
+          for (let x = bx + 14 + (row % 2) * 26; x < bx + bw - 30; x += 58) {
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + 26, y);
+          }
+        }
+        ctx.stroke();
+        // roof
+        ctx.fillStyle = PAL.roof;
+        ctx.beginPath();
+        ctx.moveTo(bx - 18, 208);
+        ctx.lineTo(bx + bw / 2, 118);
+        ctx.lineTo(bx + bw + 18, 208);
+        ctx.closePath();
+        ctx.fill();
+        this.ink();
+        ctx.stroke();
+        // loft window: dark while the mill stands idle, lit once it is working
+        this.box(bx + 122, 250, 38, 46, turning ? PAL.sun : '#5d6a70', true, 3);
+        this.ink(1);
+        ctx.beginPath();
+        ctx.moveTo(bx + 141, 250);
+        ctx.lineTo(bx + 141, 296);
+        ctx.moveTo(bx + 122, 273);
+        ctx.lineTo(bx + 160, 273);
+        ctx.stroke();
+        // the wheel
+        const cx = bx + 232;
+        const cy = 404;
+        const R = 96;
+        const spin = turning ? this.time * 0.9 : 0.35;
+        // launder: the trough that carries the water out over the wheel
+        this.box(bx + bw - 6, 296, 62, 10, PAL.wood, true, 2);
+        this.box(bx + bw + 40, 306, 6, 14, PAL.woodDark, true);
+        if (turning) {
+          // water off the end of the launder, down the wheel's falling side
+          ctx.strokeStyle = PAL.water;
+          ctx.lineWidth = 7;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(bx + bw + 54, 304);
+          ctx.quadraticCurveTo(cx + R * 0.72, 312, cx + R * 0.86, cy - 20);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.lineWidth = 2;
+          const fall = (this.time * 130) % 34;
+          ctx.beginPath();
+          for (let y = cy - 30 + fall; y < GROUND_Y - 6; y += 34) {
+            ctx.moveTo(cx + R + 4, y);
+            ctx.lineTo(cx + R + 4, Math.min(GROUND_Y - 4, y + 14));
+          }
+          ctx.stroke();
+          ctx.lineCap = 'butt';
+        }
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(spin);
+        // paddles
+        for (let i = 0; i < 12; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI * 2) / 12);
+          this.box(R - 16, -9, 22, 18, PAL.woodDark, true, 2);
+          ctx.restore();
+        }
+        // rims
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, R - 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = PAL.wood;
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.arc(0, 0, R - 12, 0, Math.PI * 2);
+        ctx.stroke();
+        // spokes
+        for (let i = 0; i < 6; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI) / 3);
+          this.box(-4, -(R - 14), 8, R - 14, PAL.wood, true);
+          ctx.restore();
+        }
+        ctx.fillStyle = PAL.woodDark;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        this.ink();
+        ctx.stroke();
+        ctx.fillStyle = PAL.brass;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
       case 'house': {
         const w = p.w ?? 400;
         if (!visible({ x: p.x, y: 100, w, h: GROUND_Y - 100 })) break;

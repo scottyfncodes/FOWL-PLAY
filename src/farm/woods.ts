@@ -120,11 +120,13 @@ E.push({ kind: 'checkpoint', id: 'cp-mill', x: 4540, y: G });
 E.push({ kind: 'zone', id: 'z-mill', x: 4570, y: 300, w: 40, h: 200, discover: 'mill' });
 E.push({ kind: 'climb', id: 'millWall', x: 4640, y: 200, w: 20, h: 300, decor: 'wall', clue: { mission: 'mill', id: 'wall', text: 'Rough stone all the way up to the sluice. Climbable, for the right feet.' } });
 E.push({ kind: 'solid', id: 'millLedge', x: 4600, y: 200, w: 140, h: 12, decor: 'wood', oneWay: true });
-E.push({ kind: 'plate', id: 'millPlate', x: 4668, y: 194, w: 56, h: 6, needWeight: 1, pressed: false, hold: true, sets: ['held:race'], clue: { mission: 'mill', id: 'plate', text: 'This plate shuts the sluice while something stands on it. Somebody has to stay up here.' } });
+E.push({ kind: 'plate', id: 'millPlate', x: 4668, y: 194, w: 56, h: 6, needWeight: 1, pressed: false, hold: true, sets: ['held:race'], clue: { mission: 'mill', id: 'plate', text: 'This plate shuts the sluice while something stands on it. Somebody has to stay up here, and a tiny chicken is too light to press it.' } });
 E.push(corn(4700, 190));
 E.push({ kind: 'water', id: 'race', x: 4760, y: 510, w: 300, h: 80, deep: true, rapids: true, dryFlags: ['held:race', 'race'], shore: { x: 4730, y: G }, shore2: { x: 4730, y: G }, clue: { mission: 'mill', id: 'race', text: 'The mill race. Far too fast to swim. If the sluice were shut, the bed would be bare.' } });
 E.push(floor(4760, 480));
 E.push({ kind: 'dig', id: 'millSoil', x: 5000, y: 586, w: 50, h: 8, to: { x: 5180, y: 590 }, route: { mission: 'mill', method: 'dig' }, clue: { mission: 'mill', id: 'soil', text: 'Soft silt piled against the mill wall. A digger could go under.' } });
+// The mill itself and its wheel are scenery behind all this; the wheel turns once the lever is pulled.
+P.push({ type: 'mill', x: 5030, y: G });
 E.push({ kind: 'solid', id: 'millHouse', x: 5060, y: 140, w: 60, h: 240, decor: 'stone' });
 E.push({ kind: 'door', id: 'millDoor', x: 5060, y: 380, w: 60, h: 120, flag: 'race', decor: 'wood' });
 E.push({ kind: 'solid', x: 5060, y: 500, w: 60, h: 56, decor: 'stone' });

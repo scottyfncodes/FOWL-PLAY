@@ -13,9 +13,10 @@ Add it to your iPhone Home Screen from Safari's share sheet: it runs as a standa
 1. Take a chicken out onto **the Farm** (a side-on playground: coop yard, hedge and gate, garden, pond, barn, fox field, farmhouse).
 2. Walk into a problem. A bolted gate. A pond. A barn door. A fox. A doorbell.
 3. Poke at it. The chicken thinks out loud about what it can't do ("Too big for the gap. Something tiny could squeeze through.") and the clue goes on the problem board.
-4. Back in the **Coop**, breed towards that chicken. The breeding pen shows honest odds and costs feed; the egg hatches once you have been out again, and the hatch reveals what the chick can do and which hidden genes its parents must have been carrying.
+4. Back in the **Coop**, breed towards that chicken. The breeding pen shows honest odds and costs feed. When no pair can hatch what a problem wants in one go, it names the pair to start with, or the gene nobody in the coop has and the Hatchery could bring; the egg hatches once you have been out again, and the hatch reveals what the chick can do and which hidden genes its parents must have been carrying.
 5. Pick the chick, head out, and do it yourself: squeeze, climb, dig, glide, swim, shove, peck, outrun, hide.
 6. Every problem opens something for the whole flock, so the next problem is always a walk away. Past the farm, **the Woods** ask for two talents at once, and some problems take two chickens: up to three go out together and you swap between them.
+7. The last problem is the mill. When its wheel turns, the stud book opens at **the last page**: who got past each problem and how, and the flock in figures. It stays on the farm board, and every other way in is still there to find.
 
 Every problem has several kinds of chicken that solve it, and finding every way in pays a bonus. The garden gate alone yields to a tiny chicken, a springy one, a glider, a digger, a climber, or long legs that reach the latch.
 

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { asCarrier, breed, breedCost, canBreed, coopChickens, enterShow, hatch, ownsTheme, pickSecondChicken, refreshHatchery, selectTheme, startNewGame, warmEggs } from '../state/game';
 import { allRoutesBonus, applyFarmEvent, emptyOutingReport, finishOuting, startOuting, WARMING_SECONDS } from '../state/farm';
 import { agilityScore, recordJobRun, shareText, startDaily, type RunOutcome } from '../state/jobs';
-import { bestPair, comboOdds, currentGoal, knownFor } from '../state/breedHelp';
+import { bestPair, comboOdds, currentGoal, knownFor, knownPair, missingNeeds, worthBuying, STEP_BELOW } from '../state/breedHelp';
+import { genotypeFor } from '../genetics/design';
+import { inheritGenotype } from '../genetics/breeding';
 import { decodeSave, migrate } from '../save/storage';
 import { BREEDING_COST, RETIRED_UPGRADES, UPGRADES } from '../data/economy';
 import { MISSION_BY_ID, MISSIONS, routeWorks } from '../farm/missions';
@@ -310,6 +312,125 @@ describe('breeding pen help', () => {
     expect(best.odds).toBeLessThan(0.35);
     expect(comboOdds(m1, m2, ['swim'], 400)).toBe(best.odds);
   });
+  it('the same pair has the same odds whichever way round it is asked', () => {
+    const rng = createRng(5);
+    const a = createChickenFromBreed(BREED_BY_ID.marans!, rng, 'A', 'hatchery');
+    const b = createChickenFromBreed(BREED_BY_ID.barnevelder!, rng, 'B', 'hatchery');
+    a.genotype.web = ['wb', 'wb+'];
+    b.genotype.web = ['wb+', 'wb'];
+    expect(comboOdds(a, b, ['swim'], 200)).toBe(comboOdds(b, a, ['swim'], 200));
+  });
+
+  /** A flock of specialists: each bird has one talent and none of the genes for the others. */
+  const specialists = (s: ReturnType<typeof started>, needs: string[]) => {
+    const rng = createRng(11);
+    s.chickens = s.chickens.filter(() => false);
+    return needs.map((n, i) => {
+      const c = createChickenFromBreed(BREED_BY_ID.marans!, rng, `S${i}`, 'hatchery');
+      c.genotype = genotypeFor(designFor([n])!.design);
+      c.status = 'coop';
+      // fixed ids: the pen's sampling is seeded by them, so the same flock gets the same advice every run
+      c.id = `spec-${needs.join('-')}-${i}`;
+      s.chickens.push(c);
+      return c;
+    });
+  };
+
+  it('when nobody can hatch the combo in one go, it names a first step instead of a long shot', () => {
+    const s = started();
+    const [climber, swimmer] = specialists(s, ['climb', 'swim']);
+    const goal = { name: 'Culvert', combos: [['climb', 'swim']] };
+    // a climber and a swimmer cannot have a chick that does both: the genes are recessive
+    expect(comboOdds(climber!, swimmer!, ['climb', 'swim'], 400)).toBeLessThan(STEP_BELOW);
+    const advice = bestPair(s, goal)!;
+    expect(advice.step).toBe(true);
+    expect([advice.a.id, advice.b.id].sort()).toEqual([climber!.id, swimmer!.id].sort());
+    // and the step is real: two of their chicks have a fair chance of it
+    const rng = createRng(3);
+    const kid = (name: string) => ({ ...climber!, id: name, genotype: inheritGenotype(climber!.genotype, swimmer!.genotype, rng, 0).genotype });
+    expect(comboOdds(kid('k1'), kid('k2'), ['climb', 'swim'], 400)).toBeGreaterThan(0.02);
+    expect(missingNeeds(s, goal)).toEqual([]);
+  });
+
+  it('when a gene is nowhere in the coop it says which, and offers no pair', () => {
+    const s = started();
+    specialists(s, ['swim', 'swim']);
+    const goal = { name: 'Culvert', combos: [['climb', 'swim']] };
+    expect(bestPair(s, goal)).toBeNull();
+    expect(missingNeeds(s, goal)).toEqual(['climb']);
+    // on a long road, what nobody shows is what a Hatchery bird could bring: the advised way's needs first
+    expect(worthBuying(s, { name: 'Culvert', combos: [['tiny', 'swim'], ['climb', 'swim']] }, ['tiny', 'swim'])).toEqual(['tiny', 'climb']);
+  });
+
+  it('the advice is worked out once per coop and goal, and can be asked for without working it out', () => {
+    const s = started();
+    // a flock and a goal no other test has asked about
+    specialists(s, ['swim', 'climb', 'dig']);
+    const goal = { name: 'Culvert test', combos: [['swim', 'dig']] };
+    expect(knownPair(s, goal)).toBeUndefined();
+    const advice = bestPair(s, goal);
+    expect(knownPair(s, goal)).toBe(advice);
+  });
+
+  it('a way that takes two chickens aims at the role nobody can play yet', () => {
+    const s = started();
+    s.pin = { kind: 'mission', id: 'mill', name: 'The Mill Race' };
+    specialists(s, ['tiny']);
+    // a tiny chicken is there: the pen asks for the holder, who must be heavy enough to press the plate
+    expect(currentGoal(s)?.combos).toEqual([['climb', 'weight>=1'], ['dig']]);
+    const tinyClimber = createChickenFromBreed(BREED_BY_ID.marans!, createRng(2), 'TC', 'hatchery');
+    tinyClimber.genotype = genotypeFor(designFor(['tiny', 'climb'])!.design);
+    tinyClimber.status = 'coop';
+    s.chickens.push(tinyClimber);
+    // a tiny climber cannot hold the sluice: the role is still open
+    expect(currentGoal(s)?.combos).toEqual([['climb', 'weight>=1'], ['dig']]);
+  });
+
+  it('never rules out a pairing for a need that comes from several genes', () => {
+    const s = started();
+    // quick feet on one bird, long legs on another: neither is Fast 5, their grandchicks can be
+    const quick = createChickenFromBreed(BREED_BY_ID.marans!, createRng(2), 'Q', 'hatchery');
+    quick.genotype = genotypeFor({ ...designFor(['dig'])!.design, quick: true });
+    const leggy = createChickenFromBreed(BREED_BY_ID.marans!, createRng(3), 'L', 'hatchery');
+    leggy.genotype = genotypeFor({ ...designFor(['dig'])!.design, longLegs: true });
+    quick.id = 'spec-quick';
+    leggy.id = 'spec-leggy';
+    s.chickens = [quick, leggy];
+    for (const c of s.chickens) c.status = 'coop';
+    const goal = { name: 'Den', combos: [['speed>=5', 'dig']] };
+    expect(missingNeeds(s, goal)).toEqual([]);
+    const advice = bestPair(s, goal)!;
+    expect(advice.step).toBe(true);
+    expect(worthBuying(s, goal, advice.combo)).toEqual(['speed>=5']);
+  });
+
+  it('offers no first step that leads nowhere: fast feet cannot be bred from a slow flock', () => {
+    const s = started();
+    specialists(s, ['dig', 'dig', 'sneaky']);
+    const goal = { name: 'Den', combos: [['speed>=5', 'dig'], ['speed>=5', 'sneaky']] };
+    expect(bestPair(s, goal)).toBeNull();
+    expect(worthBuying(s, goal, goal.combos[0]!)).toEqual(['speed>=5']);
+  });
+
+  it('a role every way needs is named when nobody has or carries it, even while another role is being bred', () => {
+    const s = started();
+    s.pin = { kind: 'mission', id: 'mill', name: 'The Mill Race' };
+    specialists(s, ['swim', 'swim']);
+    const goal = currentGoal(s)!;
+    expect(goal.required).toEqual([['climb', 'weight>=1']]);
+    expect(missingNeeds(s, goal)).toEqual(['climb']);
+  });
+
+  it('a lone carrier still starts a line', () => {
+    const s = started();
+    const [, plain] = specialists(s, ['swim', 'strength>=1']);
+    const carrier = s.chickens[0]!;
+    carrier.genotype.web = ['wb', 'wb+'];
+    const advice = bestPair(s, { name: 'Weir', combos: [['swim']] })!;
+    expect(advice.step).toBe(true);
+    expect([advice.a.id, advice.b.id].sort()).toEqual([carrier.id, plain!.id].sort());
+  });
+
   it('warming is idempotent', () => {
     const s = started();
     expect(warmEggs(s)).toBe(0);

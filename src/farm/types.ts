@@ -289,7 +289,7 @@ export interface LevelDef {
 }
 
 export interface Prop {
-  type: 'tree' | 'coop' | 'barnFront' | 'house' | 'bed' | 'scarecrow' | 'sign' | 'bush' | 'flowers' | 'rocks' | 'den' | 'well' | 'hay' | 'pondBed' | 'cloud';
+  type: 'tree' | 'coop' | 'barnFront' | 'house' | 'bed' | 'scarecrow' | 'sign' | 'bush' | 'flowers' | 'rocks' | 'den' | 'well' | 'hay' | 'pondBed' | 'cloud' | 'mill';
   x: number;
   y: number;
   w?: number;
