@@ -85,7 +85,6 @@ export function breedChickens(a: Chicken, b: Chicken, seed: number, name: string
     favorite: false,
     mutations,
     no: 0,
-    knownGenes: [],
   };
   return { child, seed, mutations };
 }

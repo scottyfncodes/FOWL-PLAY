@@ -4,102 +4,127 @@ import { ancestryLabel, viewOf, type Chicken } from '../chickens/chicken';
 import { chickenById, hatch, type DiscoveryReport } from '../state/game';
 import type { Ctx } from './ctx';
 import { sfx } from '../audio/sfx';
-import { traitChip, notableTraits, clearToasts } from './components';
+import { chickenArt, traitChip, notableTraits, clearToasts } from './components';
+import { currentAim, promise } from '../state/breedHelp';
+import { comboWords } from '../farm/missions';
+import { askedFor, needMarks } from './needs';
 import { TRAIT_BY_ID } from '../data/traits';
 import { BREED_BY_ID } from '../data/breeds';
 import { MILESTONE_BY_ID } from '../data/milestones';
 import { RARITY_LABEL } from '../genetics/traits';
 import { LOCUS_BY_ID } from '../genetics/loci';
-import type { Egg } from '../state/types';
-import { ABILITY_BY_ID, CARRIER_GENES, abilitiesOf } from '../genetics/abilities';
+import { ABILITY_BY_ID, abilitiesOf, abilityBadges } from '../genetics/abilities';
 import { abilityBadgeRow, showAbilityInfo } from './abilityBadges';
 import { nameEditor } from './nameEditor';
 
 /**
- * The hatch sequence: tap the egg three times (or wait), it cracks, the chick
- * pops out, then the reveal card slides up listing everything interesting.
+ * The hatch: tap each egg and a chick comes out. A clutch is three; when the
+ * last one is open they line up with what each can do towards what is being
+ * bred for, and one is kept. Then the reveal card lists everything new.
  */
 export function openHatchOverlay(ctx: Ctx, eggId: string) {
   const egg = ctx.state.eggs.find((e) => e.id === eggId);
-  if (!egg || !egg.ready) return;
+  if (!egg) return;
   clearToasts();
+  const aim = currentAim(ctx.state);
   const parentA = chickenById(ctx.state, egg.parents[0]);
-  const eggView = parentA ? viewOf(parentA) : viewOf(egg.child);
+  const shell = viewOf(parentA ?? egg.chicks[0]!).phenotype;
+  const many = egg.chicks.length > 1;
 
-  const root = h('div', { class: 'hatch-root', role: 'dialog', 'aria-modal': 'true' });
+  const root = h('div', { class: 'hatch-root', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Hatching' });
   const stage = h('div', { class: 'hatch-stage' });
   root.appendChild(stage);
   document.body.appendChild(root);
   document.body.style.overflow = 'hidden';
 
-  const eggEl = svgBox(eggSvg(eggView.phenotype.eggColor, eggView.phenotype.eggSpeckled, 'large', { uid: 'hatch-egg' }), 'egg-big');
-  const crack = h('div', { class: 'crack', html: crackSvg(1) });
-  eggEl.appendChild(crack);
-  const prompt = h('div', { class: 'prompt' }, 'Tap the egg');
-  const hint = h('div', { class: 'tap-hint' }, 'Something is moving in there.');
-  stage.append(h('div', { class: 'parents' }, `${egg.parentNames[0]} × ${egg.parentNames[1]}`), eggEl, prompt, hint);
-
-  let taps = 0;
-  let done = false;
-  const step = () => {
-    if (done) return;
-    taps++;
-    eggEl.classList.remove('wobble', 'wobble-2', 'wobble-3');
-    void eggEl.offsetWidth; // restart animation
-    if (taps === 1) {
-      eggEl.classList.add('wobble');
-      sfx.wobble();
-      prompt.textContent = 'It wobbled!';
-      hint.textContent = 'Tap again.';
-    } else if (taps === 2) {
-      eggEl.classList.add('wobble-2');
-      crack.innerHTML = crackSvg(2);
+  const prompt = h('div', { class: 'prompt', 'aria-live': 'polite' }, many ? 'Tap an egg' : 'Tap the egg');
+  let open = 0;
+  let over = false;
+  const eggs = egg.chicks.map((chick, i) => {
+    const art = svgBox(eggSvg(shell.eggColor, shell.eggSpeckled, 'large', { uid: `hatch-egg-${i}` }), 'egg-big');
+    const crack = h('div', { class: 'crack', html: crackSvg(3) });
+    art.appendChild(crack);
+    const place = h('button', { class: 'nest-egg', type: 'button', 'aria-label': `Hatch egg ${i + 1}` }, art);
+    let begun = false;
+    const crackIt = () => {
+      if (begun || over) return;
+      begun = true;
       crack.classList.add('show');
+      art.classList.add('wobble-3');
       sfx.crack();
-      prompt.textContent = 'A crack!';
-      hint.textContent = 'One more.';
-    } else {
-      done = true;
-      eggEl.classList.add('wobble-3');
-      crack.innerHTML = crackSvg(3);
-      sfx.crack();
-      prompt.textContent = '…';
-      hint.textContent = '';
-      setTimeout(() => burst(), 450);
-    }
-  };
-  eggEl.addEventListener('click', step);
-  // Three quick taps hatch it. On a phone, take the tap at touchend and cancel it, so Safari never reads
-  // two of them as a double-tap zoom (cancelling also drops the click that would count it twice).
-  eggEl.addEventListener('touchend', (e) => {
-    if (!e.cancelable) return;
-    e.preventDefault();
-    step();
-  }, { passive: false });
-  eggEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+      setTimeout(() => {
+        const view = viewOf(chick);
+        place.replaceChildren(svgBox(chickenSvg(view.phenotype, chick.seed, { uid: `hatch-${chick.id}` }), 'chick-pop'));
+        place.setAttribute('aria-label', chick.name);
+        place.disabled = true;
+        sfx.hatch();
+        open++;
+        const left = egg.chicks.length - open;
+        prompt.textContent = left ? (left === 1 ? 'One more' : `${left} more`) : many ? 'Three chicks' : 'Hello';
+        if (!left) finish();
+      }, 480);
+    };
+    place.addEventListener('click', crackIt);
+    // On a phone, take the tap at touchend and cancel it, so Safari never reads two quick ones as a zoom.
+    place.addEventListener('touchend', (e) => {
+      if (!e.cancelable) return;
       e.preventDefault();
-      step();
-    }
+      crackIt();
+    }, { passive: false });
+    return { place, crackIt, begun: () => begun };
   });
-  eggEl.setAttribute('role', 'button');
-  eggEl.setAttribute('tabindex', '0');
-  eggEl.setAttribute('aria-label', 'Tap the egg to hatch it');
-  // Gentle auto-advance so nobody gets stuck.
-  const auto = setInterval(() => { if (!done) step(); else clearInterval(auto); }, 2600);
+  stage.append(h('div', { class: 'parents' }, `${egg.parentNames[0]} × ${egg.parentNames[1]}`), h('div', { class: `clutch ${many ? '' : 'single'}` }, eggs.map((e) => e.place)), prompt);
+  eggs[0]!.place.focus({ preventScroll: true });
+  // Nobody gets stuck: an egg left alone hatches by itself.
+  const auto = setInterval(() => {
+    const next = eggs.find((e) => !e.begun());
+    if (next && root.isConnected) next.crackIt();
+    else clearInterval(auto);
+  }, 2400);
 
-  const burst = () => {
+  const finish = () => {
     clearInterval(auto);
-    eggEl.classList.add('burst');
-    for (let i = 0; i < 14; i++) {
-      const s = h('span', { class: 'shell', style: { left: '50%', top: '45%', '--dx': `${(Math.random() - 0.5) * 320}px`, '--dy': `${(Math.random() - 0.7) * 320}px` } as unknown as Record<string, string> }, '');
-      stage.appendChild(s);
-    }
-    setTimeout(() => reveal(egg), 350);
+    setTimeout(() => (many ? choose() : keep(0)), 750);
   };
 
-  const reveal = (theEgg: Egg) => {
-    const result = ctx.store.commit((s) => hatch(s, theEgg.id));
+  const choose = () => {
+    if (over) return;
+    // What the page was breeding for: the way these chicks are furthest along.
+    const combo = aim ? [...aim.combos].sort((x, y) => Math.max(...egg.chicks.map((c) => promise(c, y))) - Math.max(...egg.chicks.map((c) => promise(c, x))))[0]! : [];
+    const rated = egg.chicks.map((c, i) => ({ c, i, p: promise(c, combo) })).sort((x, y) => y.p - x.p);
+    const lead = rated[0]!;
+    const clear = lead.p > rated[1]!.p + 0.01;
+    stage.replaceChildren(
+      h(
+        'div',
+        { class: 'reveal choose' },
+        h('div', { class: 'kicker' }, aim ? `bred for ${aim.name}: ${comboWords(combo)}` : 'three chicks'),
+        h('h2', null, 'Keep one'),
+        h(
+          'ul',
+          { class: 'chicks' },
+          rated.map(({ c, i, p }) => {
+            const best = i === lead.i && clear && p > 0;
+            const verdict = !combo.length ? null : p >= 1 ? 'can do it' : best ? 'closest to it' : null;
+            return h(
+              'li',
+              { class: best || p >= 1 ? 'best' : '' },
+              chickenArt(viewOf(c)),
+              h('div', { class: 'grow' }, h('b', { class: 'name' }, c.name), verdict ? h('span', { class: 'verdict' }, verdict) : null, combo.length ? needMarks(c, combo) : null, others(c, combo)),
+              h('button', { class: `btn sm ${best || (p >= 1 && !clear) ? 'primary' : ''}`, 'aria-label': `Keep ${c.name}`, onclick: () => keep(i) }, 'Keep'),
+            );
+          }),
+        ),
+        h('p', { class: 'small muted' }, 'The other two go to a good home down the lane.'),
+      ),
+    );
+    stage.querySelector<HTMLElement>('.btn.primary')?.focus({ preventScroll: true });
+  };
+
+  const keep = (i: number) => {
+    if (over) return;
+    over = true;
+    const result = ctx.store.commit((s) => hatch(s, egg.id, i));
     if (!result) {
       closeOverlay();
       return;
@@ -108,19 +133,23 @@ export function openHatchOverlay(ctx: Ctx, eggId: string) {
     const view = viewOf(chicken);
     const isRare = view.rarity.tier === 'exotic' || view.rarity.tier === 'legendary';
     if (isRare || report.newTraits.some((t) => ['rare', 'exotic', 'legendary'].includes(TRAIT_BY_ID[t]?.rarity ?? 'common'))) sfx.rare();
-    else sfx.hatch();
-
-    stage.replaceChildren(
-      svgBox(chickenSvg(view.phenotype, chicken.seed, { uid: `hatch-${chicken.id}` }), 'chick-pop'),
-      revealCard(ctx, chicken, report, closeOverlay),
-    );
+    else sfx.select();
+    stage.replaceChildren(svgBox(chickenSvg(view.phenotype, chicken.seed, { uid: `hatch-${chicken.id}` }), 'chick-pop'), revealCard(ctx, chicken, report, closeOverlay));
+    root.scrollTop = 0;
   };
 
   const closeOverlay = () => {
+    clearInterval(auto);
     root.remove();
     document.body.style.overflow = '';
     ctx.rerender();
   };
+}
+
+/** The talents a chick has besides the ones asked for. */
+function others(c: Chicken, combo: string[]): HTMLElement | null {
+  const rest = abilityBadges(abilitiesOf(viewOf(c).phenotype)).filter((b) => !b.def.flaw && !askedFor(combo, b.def));
+  return rest.length ? h('div', { class: 'also-can' }, `also ${rest.slice(0, 4).map((b) => (b.level > 1 ? `${b.def.short} ${b.level}` : b.def.short)).join(', ')}`) : null;
 }
 
 function crackSvg(stage: number): string {
@@ -134,7 +163,7 @@ function crackSvg(stage: number): string {
 
 const TRAIT_KICKERS = ['Nobody quite knows what happened here.', 'The genes have been busy.', 'Write this one down.', 'Well. That is new.', 'A first for your coop.'];
 
-export function revealCard(ctx: Ctx, chicken: Chicken, report: DiscoveryReport, onDone: () => void, opts: { kicker?: string; doneLabel?: string } = {}): HTMLElement {
+export function revealCard(ctx: Ctx, chicken: Chicken, report: DiscoveryReport, onDone: () => void): HTMLElement {
   const view = viewOf(chicken);
   const newSet = new Set(report.newTraits);
   const ordered = [...notableTraits(view, 6), ...view.traits.filter((t) => newSet.has(t))].filter((t, i, arr) => arr.indexOf(t) === i && !t.startsWith('per.'));
@@ -183,17 +212,16 @@ export function revealCard(ctx: Ctx, chicken: Chicken, report: DiscoveryReport, 
     const def = ABILITY_BY_ID[id];
     if (def && !def.flaw) addDisc('rare-d', 'New ability in the flock', def.name, def.does);
   }
-  const byGene = new Map<string, string[]>();
-  for (const pc of report.provenCarriers) byGene.set(pc.abilityId, [...(byGene.get(pc.abilityId) ?? []), pc.parentName]);
-  for (const [abilityId, names] of byGene) {
-    const gene = CARRIER_GENES.find((g) => g.abilityId === abilityId);
-    addDisc('', 'Hidden gene revealed', `${names.join(' and ')} ${names.length > 1 ? 'carry' : 'carries'} ${gene?.name ?? abilityId}`, `${chicken.name} shows it, so the parents must have been carrying it all along. Write that down: it changes who to breed next.`);
-  }
+
+  // What happens next: go and use it, or go round again.
+  const aim = currentAim(ctx.state);
+  const send = aim?.mission && aim.party ? { party: aim.party, to: aim.mission } : null;
+  const done = (then: () => void) => () => { sfx.select(); onDone(); then(); };
 
   const card = h(
     'div',
     { class: 'reveal' },
-    h('div', { class: 'kicker' }, opts.kicker ?? 'New chicken'),
+    h('div', { class: 'kicker' }, 'new in the flock'),
     nameEditor(ctx, chicken.id, { tag: 'h2', prompt: 'Name it' }),
     h('div', { class: 'sub' }, `${ancestryLabel(chicken)} · Generation ${chicken.generation} · `, h('span', { class: `rarity-text ${view.rarity.tier}` }, RARITY_LABEL[view.rarity.tier])),
     h('div', { class: 'sub personality' }, view.phenotype.personality.map((x) => x[0]!.toUpperCase() + x.slice(1)).join(' · ')),
@@ -206,10 +234,10 @@ export function revealCard(ctx: Ctx, chicken: Chicken, report: DiscoveryReport, 
     h(
       'div',
       { class: 'actions' },
-      h('button', { class: 'btn primary big', onclick: () => { sfx.select(); onDone(); ctx.ui.highlightId = chicken.id; ctx.navigate('coop'); } }, opts.doneLabel ?? 'Add to coop'),
-      h('button', { class: 'btn', onclick: () => { sfx.select(); onDone(); ctx.playAs(chicken.id); } }, 'Take it to the farm'),
-      h('button', { class: 'btn', onclick: () => { sfx.select(); onDone(); ctx.breedWith(chicken.id); } }, 'Breed this one next'),
-      h('button', { class: 'btn ghost', onclick: () => { onDone(); ctx.showChicken(chicken.id); } }, 'Inspect'),
+      send
+        ? h('button', { class: 'btn primary big', onclick: done(() => ctx.playAs(send.party.map((c) => c.id), { kind: 'explore', to: send.to.id })) }, `Send ${send.party.map((c) => c.name).join(' and ')} to ${send.to.name}`)
+        : h('button', { class: 'btn primary big', onclick: done(() => { ctx.ui.parentA = ctx.ui.parentB = null; ctx.navigate('breed'); }) }, 'Breed on'),
+      h('button', { class: 'btn', onclick: done(() => { ctx.ui.highlightId = chicken.id; ctx.navigate('coop'); }) }, 'See the flock'),
     ),
   );
   return card;

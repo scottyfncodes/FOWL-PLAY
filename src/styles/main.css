@@ -53,7 +53,7 @@
 /* Pinch zoom stays; double-tap zoom goes, so quick taps on anything never zoom the page. */
 html { height: 100%; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 /* Controls behave like controls: a long press does not select their label or open a callout. */
-button, .btn, [role='button'], .outing-row, .chicken-card, .map-stop, .nav, .toast { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+button, .btn, [role='button'], .outing-row, .chicken-card, .flag, .nav, .toast { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 button *, [role='button'] *, .outing-row { touch-action: manipulation; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -120,7 +120,7 @@ main.screen {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
   height: calc(var(--nav-h) + var(--safe-b));
   padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(3, 1fr);
   background: var(--card);
   border-top: 1px solid var(--rule-strong);
 }
@@ -133,7 +133,7 @@ main.screen {
 .nav button:active { background: var(--paper-2); }
 .nav button.active { color: var(--ink); }
 /* the current page is marked like a ribbon tab across the top rule */
-.nav button.active::before { content: ''; position: absolute; top: -1px; left: 22%; right: 22%; height: 3px; background: var(--accent); }
+.nav button.active::before { content: ''; position: absolute; top: -1px; left: 30%; right: 30%; height: 3px; background: var(--accent); }
 .nav button.active .ico { color: var(--accent); }
 .nav .badge {
   position: absolute; top: 6px; right: calc(50% - 24px);
@@ -178,7 +178,7 @@ main.screen {
 .btn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ink); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent-deep); box-shadow: 0 3px 0 var(--accent-deep); }
 .btn.primary:active { transform: translateY(3px); box-shadow: 0 0 0 var(--accent-deep); }
-.btn.big { min-height: 56px; font-size: 21px; width: 100%; font-family: var(--font-display); font-weight: 600; letter-spacing: 0; }
+.btn.big { min-height: 56px; font-size: 21px; line-height: 1.15; width: 100%; font-family: var(--font-display); font-weight: 600; letter-spacing: 0; }
 .btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
 .btn.ghost:active { transform: none; background: var(--paper-2); }
 .btn.sm { min-height: 44px; padding: 6px 12px; font-size: 14px; }
@@ -270,41 +270,67 @@ main.screen {
 /* --------------------------------------------------------------- breed screen */
 .pen { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: stretch; }
 .parent-slot {
-  min-height: 190px; border: 1.5px dashed var(--rule-strong); border-radius: var(--radius); background: transparent;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; text-align: center; position: relative;
+  min-height: 190px; border: 1.5px dashed var(--rule-strong); border-radius: var(--radius); background: transparent; color: var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; text-align: center; min-width: 0;
 }
 .parent-slot.filled { border: 1px solid var(--rule-strong); background: var(--card); padding: 0 0 10px; overflow: hidden; justify-content: flex-start; }
-.parent-slot.filled > .btn.ghost:not(.swap) { background: var(--paper-2); border-radius: 0; margin: 0 0 6px; border-bottom: 1px solid var(--rule); }
-.parent-slot.filled .name, .parent-slot.filled .sub { padding: 0 8px; }
-.parent-slot .art { width: 100%; max-width: 150px; aspect-ratio: 1; }
-.parent-slot .name { font-family: var(--font-display); font-weight: 700; font-size: 18px; line-height: 1.1; }
-.parent-slot .sub { font-size: 13px; color: var(--ink-2); }
+.pen-art { display: block; width: 100%; padding: 6px 0 0; border: 0; border-bottom: 1px solid var(--rule); background: var(--paper-2); }
+.pen-art { overflow: hidden; }
+/* the drawing leaves sky above the bird: crop it */
+.parent-slot .pen-art .art { width: 124px; height: 124px; margin: -26px auto 0; }
+.parent-slot .name { padding: 0 8px; font-family: var(--font-display); font-weight: 700; font-size: 18px; line-height: 1.1; overflow-wrap: anywhere; }
+.parent-slot .sub { padding: 0 8px; font-size: 13px; color: var(--ink-2); }
 .parent-slot .hint { font-size: 14px; color: var(--ink-2); font-weight: 700; }
-.parent-slot .plus { font-family: var(--font-display); font-size: 40px; line-height: 1; color: var(--accent); }
-.parent-slot .swap { position: absolute; top: 4px; right: 4px; z-index: 1; min-height: 36px; min-width: 36px; background: var(--card); border-radius: 50%; padding: 0; }
-.pen .times { font-family: var(--font-display); font-style: italic; font-size: 32px; color: var(--ink-2); align-self: center; }
-.preview { margin-top: 14px; }
-/* the pairing reads like a cross written in a stud book */
-.preview .pair-title { font-family: var(--font-display); font-size: 20px; font-weight: 700; margin-bottom: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
-.preview .row { margin-top: 10px; display: grid; grid-template-columns: 66px 1fr; gap: 8px; align-items: start; }
-.preview .row .label { padding-top: 4px; }
-.odds { font-family: var(--font-mono); font-size: 12px; font-weight: 400; opacity: 0.9; }
-.breed-cta { margin: 14px -16px 0; padding: 10px 16px; position: sticky; bottom: calc(var(--nav-h) + var(--safe-b)); z-index: 5; background: var(--paper); border-top: 1px solid var(--rule); }
-.breed-cta .why { text-align: center; font-size: 14px; color: var(--ink-2); margin-top: 8px; }
-.pulse { animation: pulse 1.6s ease-in-out infinite; }
-@keyframes pulse { 0%, 100% { box-shadow: 0 3px 0 var(--accent-deep); } 50% { box-shadow: 0 3px 0 var(--accent-deep), 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent); } }
+.parent-slot .change { margin-top: auto; }
+.pen .times { font-family: var(--font-display); font-style: italic; font-size: 30px; color: var(--ink-2); align-self: center; }
+.pair { margin-top: 16px; }
+.pair-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 28px; font-size: 14px; }
+/* what each parent brings: a tag it has, a stamp it carries, plain words for the rest */
+.need-marks { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.parent-slot .need-marks { justify-content: center; padding: 0 6px; }
+.lacks { font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
-/* the incubator is a nest box: straw hollows, not cards */
-.incubator { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-.egg-slot {
-  border: 1px solid var(--rule-strong); border-radius: 50% 50% var(--radius) var(--radius) / 30% 30% var(--radius) var(--radius); background: var(--paper-2); padding: 14px 10px 10px; text-align: center;
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-}
-.egg-slot.empty-slot { border-style: dashed; background: transparent; color: var(--ink-3); font-family: var(--font-mono); font-size: 13px; justify-content: center; min-height: 140px; }
-.egg-slot .egg { width: 64px; height: 76px; animation: egg-idle 2.4s ease-in-out infinite; }
-.egg-slot .egg-name { font-size: 13px; color: var(--ink-2); font-weight: 700; }
-.egg-slot .btn { width: 100%; }
+/* The odds: one figure you can read across a barn. */
+.odds-panel { margin-top: 10px; background: var(--card); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
+.odds-main { padding: 10px 14px; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
+.odds-main b { color: var(--ink); }
+.odds-also { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 14px; border-top: 1px solid var(--rule); }
+.odds-main:last-child, .odds-also:first-child { border-top: 0; }
+.also { font-size: 14px; color: var(--ink-2); display: inline-flex; gap: 4px; align-items: baseline; margin-right: 6px; }
+.odds { font-family: var(--font-mono); font-size: 12px; font-weight: 400; opacity: 0.9; }
+.breed-cta { margin: 14px -16px 0; padding: 10px 16px; position: sticky; bottom: calc(var(--nav-h) + var(--safe-b)); z-index: 5; background: var(--paper); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.breed-cta .btn.big { flex: 1; width: auto; }
+/* the odds stay beside the button: the one figure you can read across a barn */
+.cta-odds { display: flex; flex-direction: column; align-items: center; min-width: 88px; line-height: 1; }
+.cta-odds b { font-family: var(--font-display); font-weight: 700; font-size: 36px; font-variant-numeric: lining-nums tabular-nums; }
+.cta-odds span { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+.breed-cta .why { flex: 1 0 100%; text-align: center; font-size: 14px; color: var(--ink-2); margin-top: 8px; }
+
+/* A bird for sale that brings what is missing. */
+.bird { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px 12px 12px; background: var(--card); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
+.bird .pen-art { flex: 0 0 84px; width: 84px; padding: 2px; border: 0; border-radius: var(--radius-sm); }
+.bird p { font-size: 15px; line-height: 1.35; margin-bottom: 8px; }
+.bird .btn { flex: 0 1 auto; }
+
+.looks { margin-top: 6px; border-bottom: 1px solid var(--rule); }
+.looks summary { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--ink-2); cursor: pointer; list-style: none; }
+.looks summary::-webkit-details-marker { display: none; }
+.looks summary::before { content: '+'; font-family: var(--font-mono); width: 14px; }
+.looks[open] summary::before { content: '-'; }
+.looks-body { padding-bottom: 12px; }
+.looks-body .row { margin-top: 8px; display: grid; grid-template-columns: 72px 1fr; gap: 8px; align-items: start; }
+.looks-body .row .label { padding-top: 4px; }
+.looks + .page-row { margin-top: 0; border-top: 0; }
+
+/* Eggs waiting to be hatched. */
+.nest { margin-bottom: 14px; }
+.egg-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.egg-row .egg { flex: 0 0 38px; width: 38px; height: 46px; animation: egg-idle 2.4s ease-in-out infinite; }
+.egg-row b { display: block; line-height: 1.2; }
+.egg-row .d { font-size: 14px; color: var(--ink-2); }
 @keyframes egg-idle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+
+.banner.room { flex-direction: column; align-items: stretch; margin-top: 14px; font-weight: 400; }
 
 /* --------------------------------------------------------------- modal */
 .modal-root { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
@@ -364,7 +390,7 @@ main.screen {
 .hatch-stage { position: relative; width: min(92vw, 420px); text-align: center; color: #f6efe0; }
 .hatch-stage .prompt { font-family: var(--font-display); font-style: italic; font-size: 22px; margin-top: 16px; min-height: 30px; }
 .hatch-stage .parents { font-family: var(--font-mono); font-size: 14px; opacity: 0.75; }
-.egg-big { width: 200px; height: 240px; margin: 20px auto 0; position: relative; transform-origin: 50% 90%; }
+.egg-big { width: 100%; aspect-ratio: 5 / 6; position: relative; transform-origin: 50% 90%; }
 .egg-big.wobble { animation: wobble 0.5s ease; }
 .egg-big.wobble-2 { animation: wobble 0.45s ease; }
 .egg-big.wobble-3 { animation: wobble-hard 0.5s ease; }
@@ -374,6 +400,21 @@ main.screen {
 @keyframes wobble { 0% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } 75% { transform: rotate(-5deg); } 100% { transform: rotate(0); } }
 @keyframes wobble-hard { 0% { transform: rotate(0) translateY(0); } 20% { transform: rotate(-12deg) translateY(-6px); } 40% { transform: rotate(12deg) translateY(0); } 60% { transform: rotate(-10deg) translateY(-8px); } 80% { transform: rotate(8deg); } 100% { transform: rotate(0); } }
 @keyframes burst { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+/* the clutch: three eggs in a row, each its own button */
+.clutch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 24px; align-items: end; }
+.clutch.single { grid-template-columns: 200px; justify-content: center; }
+.nest-egg { padding: 6px 2px; border: 0; background: transparent; color: inherit; }
+.nest-egg:disabled { opacity: 1; cursor: default; color: inherit; }
+.nest-egg .chick-pop { width: 100%; height: auto; aspect-ratio: 5 / 6; }
+.nest-egg:focus-visible { outline-color: #f6efe0; }
+/* choosing which to keep */
+.chicks { list-style: none; margin: 10px 0 12px; padding: 0; border-top: 1px solid var(--rule-strong); }
+.chicks li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--rule-strong); }
+.chicks .art { flex: 0 0 72px; width: 72px; height: 72px; background: var(--paper-2); border-radius: var(--radius-sm); }
+.chicks .name { font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1.15; margin-right: 6px; }
+.chicks .verdict { white-space: nowrap; font-family: var(--font-mono); font-size: 13px; font-weight: 700; }
+.chicks .need-marks { margin-top: 4px; }
+.also-can { margin-top: 3px; font-size: 13px; color: var(--ink-2); line-height: 1.3; }
 .chick-pop { width: 200px; height: 200px; margin: 0 auto; animation: pop-in 0.7s cubic-bezier(0.2, 1.5, 0.4, 1); }
 @media (min-height: 760px) { .chick-pop { width: 230px; height: 230px; } }
 @keyframes pop-in { 0% { transform: scale(0.2) translateY(40px); opacity: 0; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
@@ -388,7 +429,7 @@ main.screen {
   background: var(--card); color: var(--ink); border-radius: 10px; padding: 16px; text-align: left; margin-top: 8px;
   animation: slide-up 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); max-height: 66vh; max-height: 66dvh; overflow: auto; overscroll-behavior: contain;
 }
-.reveal .kicker { color: var(--accent); font-weight: 700; }
+.reveal .kicker { color: var(--ink-2); }
 .reveal h2 { font-size: 34px; font-weight: 700; margin: 2px 0 4px; }
 .reveal .sub { color: var(--ink-2); font-size: 15px; }
 .reveal .chips { margin-top: 12px; }
@@ -405,7 +446,8 @@ main.screen {
 .reveal .quick-finds b { color: var(--ink); }
 .reveal .discovery .t { font-family: var(--font-display); font-size: 20px; font-weight: 700; line-height: 1.15; }
 .reveal .discovery .d { font-size: 14px; color: var(--ink-2); margin-top: 2px; }
-.reveal .actions { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+/* what to do next stays in reach while the entry scrolls */
+.reveal .actions { position: sticky; bottom: -16px; margin: 16px -16px -16px; padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--card); border-top: 1px solid var(--rule-strong); }
 @keyframes chip-in { from { transform: translateY(8px); opacity: 0; } }
 
 /* --------------------------------------------------------------- toasts */
@@ -528,53 +570,76 @@ input.text { width: 100%; min-height: 44px; border-radius: var(--radius-sm); bor
 /* ===================================================================== */
 /* FARM: board, badges, Fowldex entries, outing picker                    */
 /* ===================================================================== */
-/* The problem is a notice nailed to the barn door: heavy top rule, typed header. */
-.problem-card { margin-top: 18px; padding: 14px 16px 16px; border: 1px solid var(--rule-strong); border-top: 5px solid var(--ink); border-radius: 0 0 var(--radius) var(--radius); }
+/* ---- The course in one picture: both maps end to end, a numbered flag at every obstacle ---- */
+.strip {
+  position: relative; margin: 0 calc(50% - 50vw); overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+  border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule-strong); background: var(--card); scrollbar-width: none;
+}
+.strip::-webkit-scrollbar { display: none; }
+@media (min-width: 960px) { .strip { margin: 0 -28px; border: 1px solid var(--rule-strong); scrollbar-width: thin; } .strip::-webkit-scrollbar { display: block; height: 8px; } .strip::-webkit-scrollbar-thumb { background: var(--rule-strong); } }
+.strip-in { position: relative; display: flex; width: max-content; height: 186px; }
+.strip-art { display: block; flex: none; }
+.strip-lead { position: absolute; top: 72px; width: 46px; height: 46px; pointer-events: none; }
+.strip-lead .art { width: 46px; height: 46px; }
+.flag {
+  position: absolute; top: 8px; bottom: 0; width: 112px; margin-left: -56px; padding: 0; border: 0; background: transparent;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: var(--ink-2);
+}
+.flag .no {
+  position: relative; min-width: 30px; height: 26px; padding: 0 6px; display: flex; align-items: center; justify-content: center;
+  background: var(--card); border: 1.5px solid var(--ink); border-radius: 2px; font-family: var(--font-mono); font-size: 15px; font-weight: 700; color: var(--ink);
+}
+/* the pole */
+.flag .no::after { content: ''; position: absolute; top: 100%; left: 50%; height: 82px; border-left: 1.5px solid rgba(40, 29, 20, 0.45); }
+.flag .nm { height: 36px; display: flex; align-items: center; padding: 0 4px; font-size: 13px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.flag.done .no { background: var(--ink); color: var(--card); }
+.flag.now .no { background: var(--accent); border-color: var(--accent-deep); color: var(--accent-ink); }
+.flag.now .nm, .flag.on .nm { color: var(--ink); }
+.flag.extra .no { border-style: dashed; }
+.flag.on .nm { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The obstacle in hand: a notice nailed to the barn door, heavy top rule, typed header. */
+.problem-card { margin-top: 16px; padding: 14px 16px 16px; border-top: 5px solid var(--ink); border-radius: 0 0 var(--radius) var(--radius); }
 .problem-card .kicker { color: var(--ink-2); }
-.problem-card h2 { font-size: 26px; font-weight: 700; margin: 4px 0 8px; }
-.problem-card .lede { margin-bottom: 0; }
-.problem-card .think { margin-top: 14px; font-family: var(--font-display); font-style: italic; font-size: 19px; color: var(--ink); }
-.problem-card.done-all { border-top-color: var(--accent-2); }
+.problem-card h2 { font-size: 28px; font-weight: 700; margin: 2px 0 6px; }
+.problem-card .lede { margin-bottom: 0; font-size: 16px; color: var(--ink); }
+.task { margin-top: 6px; font-weight: 700; max-width: 60ch; }
+/* the chicken's own words, from last time out */
+.heard { margin-top: 10px; font-family: var(--font-display); font-style: italic; font-size: 16px; line-height: 1.35; color: var(--ink-2); }
+.ways-h { margin-top: 14px; }
+
+/* Ways past an obstacle: ruled rows, the talent first, what it would do second. */
+.way-list { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--rule-strong); text-align: left; }
+.way-list li { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.way-list .how { display: block; margin-top: 3px; font-size: 14px; line-height: 1.3; color: var(--ink-2); }
+.way-list .who { flex: 0 0 auto; max-width: 34%; text-align: right; font-size: 14px; font-weight: 700; line-height: 1.2; }
+.needs { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.anyone { font-weight: 700; font-size: 14px; }
 .clue-list { margin: 6px 0 0; padding-left: 18px; font-size: 15px; color: var(--ink-2); }
 .clue-list li { margin: 4px 0; }
-.clue-list li.used { font-weight: 700; color: var(--ink); }
-/* the chicken's own words, quoted in the notebook */
-.latest-clue { margin: 14px 0 0; padding: 0 0 0 14px; border-left: 3px solid var(--mustard); font-family: var(--font-display); font-style: italic; font-size: 19px; line-height: 1.35; color: var(--ink); }
-.latest-clue .label { font-family: var(--font-mono); font-style: normal; display: block; margin-bottom: 4px; }
 .head-out { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 @media (min-width: 720px) { .head-out { max-width: 420px; } }
 
-/* The farm map is the path the chicken walks: stops on a line, left to right. */
-.farm-map {
-  display: flex; gap: 0; overflow-x: auto; padding: 6px 0 4px; margin: 4px -16px 0; padding-left: 16px; padding-right: 16px;
-  scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;
+/* Every obstacle, and pages without a tab: ruled ledger lines. */
+.course-list { border-top: 1px solid var(--rule-strong); }
+.course-row, .page-row {
+  width: 100%; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 9px 0; text-align: left;
+  border: 0; border-bottom: 1px solid var(--rule); background: transparent; color: var(--ink);
 }
-.farm-map::-webkit-scrollbar { display: none; }
-.map-stop {
-  flex: 0 0 auto; width: 88px; padding: 4px 4px 6px; border: 0; background: transparent;
-  display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; scroll-snap-align: start; color: var(--ink);
-}
-.map-stop:active .ico { transform: translateY(1px); background: var(--paper-2); }
-/* the path between stops */
-.map-stop::before { content: ''; position: absolute; top: 21px; left: -50%; right: 50%; border-top: 2px dashed var(--rule-strong); z-index: 0; }
-.map-stop:first-child::before { display: none; }
-.map-stop.done::before, .map-stop.current::before { border-top-style: solid; border-color: var(--ink-2); }
-.map-stop .ico {
-  position: relative; z-index: 1; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  background: var(--paper); border: 2px solid var(--ink-2); font-family: var(--font-mono); font-size: 16px; font-weight: 700; color: var(--ink);
-}
-.map-stop .lbl { min-height: 15px; font-size: 13px; font-weight: 700; color: var(--ink-2); text-align: center; line-height: 1.15; white-space: normal; }
-.map-stop.locked .ico { border-style: dashed; border-color: var(--rule-strong); color: var(--ink-3); }
-.map-stop.locked .lbl { color: var(--ink-3); font-family: var(--font-mono); font-weight: 400; }
-.map-stop.done .ico { background: var(--accent-2); border-color: var(--accent-2); color: var(--card); }
-.map-stop.current .ico { border-style: solid; background: var(--accent); border-color: var(--accent-deep); color: var(--accent-ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
-.map-stop.current .lbl { color: var(--ink); }
-.map-stop.optional .ico { border-radius: 4px; }
-.map-stop .tick { position: absolute; top: 0; left: calc(50% + 10px); z-index: 2; width: 18px; height: 18px; border-radius: 50%; background: var(--card); color: var(--accent-2); border: 1.5px solid var(--accent-2); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-.log-mission { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--rule); background: transparent; color: var(--ink); }
-.log-mission .t { font-weight: 700; font-size: 15px; }
-.log-mission .d { font-size: 13px; color: var(--ink-3); }
-.log-mission .r { font-family: var(--font-mono); font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+.course-row { align-items: baseline; }
+.course-row:active, .page-row:active { background: var(--paper-2); }
+.course-row b, .page-row b { display: block; font-family: var(--font-display); font-size: 18px; font-weight: 600; line-height: 1.2; }
+.course-row .d, .page-row .d { display: block; margin-top: 1px; font-size: 14px; line-height: 1.3; color: var(--ink-2); }
+.course-row .no { flex: 0 0 28px; font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); }
+.course-row .st { font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); }
+.course-row.now .st { font-weight: 700; color: var(--ink); }
+.course-row.done b { color: var(--ink-3); }
+.page-row { margin-top: 18px; border-top: 1px solid var(--rule); }
+.page-row + .page-row { margin-top: 0; border-top: 0; }
+.section-h + .page-row { margin-top: 0; }
+.page-row .go { font-size: 20px; color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .course-row:hover b, .page-row:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } }
+.back-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -10px 0 0; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 700; color: var(--accent); }
 .grow { flex: 1; min-width: 0; }
 
 /* Abilities are what the body can do on the farm: moss ink, solid ground. */
@@ -656,6 +721,9 @@ body.farm-open { overflow: hidden; }
   background: rgba(251, 246, 233, 0.94); border: 1.5px solid var(--ink); font-weight: 700; font-size: 14px; color: var(--ink);
   box-shadow: 0 2px 0 var(--ink); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
 }
+/* the obstacle's name is what matters up here: a long chicken name gives way to it */
+.farm-chip.mission { display: block; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.farm-chip.icon, .farm-chip.corn, .farm-chip.clock { flex-shrink: 0; }
 .farm-chip.icon { width: 40px; padding: 0; justify-content: center; font-size: 15px; }
 .farm-chip.name { max-width: 30vw; font-family: var(--font-display); font-size: 14px; }
 .farm-chip.corn { font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -681,14 +749,14 @@ body.farm-open { overflow: hidden; }
 @keyframes coach-ring { 0% { outline: 3px solid rgba(40, 29, 20, 0.6); outline-offset: 0; } 100% { outline: 3px solid rgba(40, 29, 20, 0); outline-offset: 16px; } }
 .farm-banner.pop, .thought.pop { animation: popIn 0.35s cubic-bezier(0.2, 1.3, 0.4, 1); }
 @keyframes popIn { from { transform: translateY(-8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Thoughts sit under the row of chips, clear of the chicken and the signs around it. */
 .thought {
-  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 180px); z-index: 3; pointer-events: none;
+  position: relative; width: fit-content; margin: 10px auto 0; pointer-events: none;
   max-width: min(520px, 88vw); padding: 10px 14px; border-radius: 16px; border: 1.5px solid var(--ink);
   background: #fffdf7; font-family: var(--font-display); font-style: italic; font-size: 15px; line-height: 1.35; color: var(--ink); text-align: center;
-  box-shadow: var(--shadow);
 }
-.thought::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 14px; height: 14px; background: #fffdf7; border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); transform: translateX(-50%) rotate(45deg); }
-@media (min-width: 900px) { .thought { bottom: calc(var(--safe-b) + 40px); } }
+.thought[hidden] { display: none; }
+.thought::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 14px; height: 14px; background: #fffdf7; border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); transform: translateX(-50%) rotate(45deg); }
 .action-hint {
   position: absolute; right: 14px; bottom: calc(var(--safe-b) + 140px); z-index: 3; pointer-events: none;
   padding: 5px 10px; border-radius: var(--radius-sm); background: rgba(40, 29, 20, 0.88); color: #fff; font-size: 13px; font-weight: 700;
@@ -763,31 +831,8 @@ body.farm-open { overflow: hidden; }
 /* ===================================================================== */
 /* ROUTES, JOBS, PARTIES                                                  */
 /* ===================================================================== */
-/* A way past a problem is a rubber stamp: square, inked in brown, a little crooked once it lands. */
-.stamps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.stamp {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 26px; padding: 2px 7px; border-radius: 2px;
-  border: 1.5px dashed var(--rule-strong); color: var(--ink-3); font-family: var(--font-mono); font-size: 13px; line-height: 1.1;
-}
-.stamp.found {
-  border: 2px solid var(--ink-2); color: var(--ink); font-weight: 700; transform: rotate(var(--tilt, 0deg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-2) 35%, transparent);
-}
-.stamps.small { gap: 4px; margin-top: 6px; }
-.stamps.small .stamp { min-width: 24px; min-height: 22px; padding: 1px 5px; font-size: 12px; }
-.stamp-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
-
-.area-tabs { margin-top: 4px; }
-.area-tabs .count { margin-left: 6px; font-family: var(--font-mono); font-size: 13px; font-weight: 400; color: var(--ink-3); }
-.area-tabs button.active .count { color: var(--ink-2); }
-.pin-dot { position: absolute; top: -2px; left: calc(50% - 22px); z-index: 2; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); border: 2px solid var(--paper); }
-.problem-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.problem-top .kicker { font-family: var(--font-mono); font-size: 13px; }
-.btn.pin { min-height: 36px; padding: 4px 10px; font-family: var(--font-mono); font-weight: 400; font-size: 13px; }
-.btn.pin.on { border-color: var(--ink); color: var(--ink); font-weight: 700; background: var(--paper-2); }
-
-/* The Job Board: a ruled sheet pinned under the problem. */
-.job-board { margin-top: 26px; }
+/* Odd jobs: ruled rows, then the Daily on its own sheet. */
+.daily-card { margin-top: 20px; }
 .daily-card { border-top: 5px solid var(--ink); border-radius: 0 0 var(--radius) var(--radius); }
 .daily-card h3 { font-size: 22px; font-weight: 700; margin: 4px 0 2px; }
 .daily-card > .small { font-family: var(--font-mono); }
@@ -828,6 +873,9 @@ body.farm-open { overflow: hidden; }
 .outing-row.picked { background: color-mix(in srgb, var(--paper-2) 55%, transparent); box-shadow: inset 3px 0 0 var(--ink); padding-left: 10px; }
 .btn.take { min-width: 96px; }
 .btn.take[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--card); box-shadow: none; }
+.verdict:empty { display: none; }
+.picker-foot .verdict { margin-bottom: 8px; font-size: 15px; font-weight: 700; }
+.picker-foot .verdict.no { font-weight: 400; color: var(--ink-2); }
 .picker-foot { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 12px 16px calc(12px + var(--safe-b)); background: var(--card); border-top: 1px solid var(--rule-strong); z-index: 2; }
 .fit { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
 .fit.yes { color: var(--ink); font-weight: 700; }
@@ -839,25 +887,29 @@ button.farm-chip.name { cursor: pointer; gap: 8px; }
 button.farm-chip.name:disabled { cursor: default; }
 .farm-chip.name .who { overflow: hidden; text-overflow: ellipsis; }
 .farm-chip.name .next { font-family: var(--font-mono); font-size: 12px; font-weight: 400; color: var(--ink-3); }
-.is-party .farm-chip.name { display: inline-flex; max-width: 40vw; }
+.is-party .farm-chip.name { display: inline-flex; max-width: 40vw; min-width: 72px; flex: 0 1000 auto; }
+/* no room on a phone for a party's names and the purse; the purse is on every other screen */
+@media (max-width: 480px) { .is-party .farm-chip.corn { display: none; } .is-party .farm-chip.mission { max-width: 60vw; flex-shrink: 0; } }
 .pad-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pad-btn.swap { width: 60px; height: 60px; font-size: 12px; background: rgba(251, 246, 233, 0.86); }
 
-/* Breed pen: the goal, and who carries what towards it */
-.aim { margin: 0 0 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--rule-strong); border-left: 4px solid var(--ink); border-radius: var(--radius-sm); }
-.aim-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.aim-top b { font-family: var(--font-display); font-size: 18px; }
-.aim-top .btn { margin-left: auto; min-height: 32px; }
-.aim-combos { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-top: 8px; }
-.aim-combos .combo { display: inline-flex; gap: 4px; align-items: baseline; }
-.aim-advice { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 15px; }
-.aim-advice p { flex: 1; }
-.aim-advice .btn { flex: 0 0 auto; }
-.goal-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.egg-slot.warming .egg { animation: none; opacity: 0.8; }
-.warming-note { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-2); line-height: 1.3; }
-.incubator-note { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-.banner.quiet { background: var(--card); border-color: var(--rule-strong); font-weight: 400; }
+/* What is being bred for, at the top of the breeding page. */
+.aim { padding: 2px 0 0; }
+.aim-top { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.aim-top h2 { font-size: 27px; font-weight: 700; }
+.aim-top .link { min-height: 32px; font-size: 14px; }
+.aim > .small { margin-top: 4px; color: var(--ink-2); }
+.aim-ready { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 8px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.aim-ways { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+/* a kind of chicken to breed: moss outline, filled in when it is the one being bred */
+.way-pick { min-height: 44px; padding: 6px 12px; border-radius: 2px; border: 1.5px solid var(--accent-2); background: transparent; color: var(--accent-2); font-size: 15px; font-weight: 700; }
+.way-pick.on { background: var(--accent-2); color: #f5f2e4; }
+.way-pick .has { font-family: var(--font-mono); font-size: 13px; font-weight: 400; }
+.aim-one { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; min-height: 40px; }
+.aim-one .link { min-height: 44px; font-size: 14px; }
+.needs.big .ability { padding: 6px 10px; }
+.needs.big .ability .n { font-size: 15px; }
+.aim-how { margin-top: 4px; font-size: 15px; color: var(--ink-2); }
 
 /* Show prizes and offers */
 .swatch { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 3px; border: 1.5px solid var(--ink-2); background: var(--paper); }
@@ -868,11 +920,6 @@ button.farm-chip.name:disabled { cursor: default; }
 .milestone.prize { align-items: center; }
 .milestone.prize .r { font-family: var(--font-mono); }
 
-/* Fowldex: ways in */
-.ledger { border-top: 3px double var(--rule-strong); }
-.ledger-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
-.ledger-row .t { font-weight: 700; }
-.ledger-row .stamps { margin-top: 0; justify-content: flex-end; max-width: 55%; }
 /* Phones on their side: keep the roll call and the results readable in 390 px of height. */
 @media (max-height: 500px) {
   .picker-foot { padding-top: 8px; padding-bottom: calc(8px + var(--safe-b)); margin-top: 8px; }
@@ -904,8 +951,7 @@ button.farm-chip.name:disabled { cursor: default; }
   .is-party .farm-banner { right: calc(var(--safe-r) + 244px); }
   .farm-banner .t { font-size: 17px; }
   .farm-banner .d { font-size: 13px; }
-  .thought { bottom: auto; top: calc(var(--safe-t) + 54px); font-size: 14px; padding: 8px 12px; }
-  .coaching .thought { top: calc(var(--safe-t) + 104px); }
+  .thought { margin-top: 6px; font-size: 14px; padding: 6px 12px; }
   .coach { margin-top: 6px; font-size: 14px; padding: 6px 10px; }
 }
 /* The narrowest phones (320 px): the stick and the pads must not meet. */
@@ -959,3 +1005,20 @@ button.farm-chip.name:disabled { cursor: default; }
 .story-tally dt { color: var(--ink-2); }
 .story-tally dd { margin: 0; color: var(--ink); }
 .last-page .btn.big { width: 100%; margin-top: 14px; }
+
+.how-words { margin: 0 0 8px; }
+.how-words > div { display: grid; grid-template-columns: 118px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 15px; }
+.how-words dt { font-weight: 700; }
+.how-words dd { margin: 0; color: var(--ink-2); }
+.carries { margin-top: 8px; }
+.carries .small { margin-top: 6px; }
+
+/* Cards on an outing: the ways past, and what comes next. */
+.pause-card .way-list li { display: block; min-height: 0; padding: 7px 0; }
+.pause-card .needs { font-weight: 700; font-size: 15px; }
+.pause-card .way-list .how { margin-top: 0; }
+.pause-card li.can .needs { color: var(--accent-2); }
+.pause-card li.can .needs::after { content: ' ✓'; }
+.next-up { margin-top: 14px; padding: 10px 0 2px; border-top: 1px solid var(--rule-strong); text-align: left; }
+.next-up b { font-family: var(--font-display); font-size: 19px; }
+.next-up .can { margin-top: 4px; font-weight: 700; color: var(--accent-2); }

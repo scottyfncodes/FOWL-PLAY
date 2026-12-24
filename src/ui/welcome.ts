@@ -24,12 +24,12 @@ export function renderWelcome(ctx: Ctx): HTMLElement {
       'div',
       { class: 'welcome' },
       h('h1', null, 'Fowl Play'),
-      h('p', { class: 'tag-line' }, 'Every problem has a chicken. Breed it. Become it.'),
+      h('p', { class: 'tag-line' }, 'Every obstacle has a chicken. Breed it. Become it.'),
       chickenArt(view, 'hero-art'),
       h('div', { class: 'meet' }, h('span', null, 'This is'), nameEditor(ctx, starter.id, { tag: 'h2', onRenamed: () => root.replaceChildren(page1()) })),
       h('p', { class: 'lede' }, `${/^[AEIOU]/.test(breed?.name ?? '') ? 'An' : 'A'} ${breed?.name ?? 'chicken'}. ${breed?.description ?? ''}`),
       h('div', { class: 'chips' }, notableTraits(view, 4).map((t) => traitChip(t))),
-      h('p', { class: 'lede' }, `The farm has problems only a chicken can solve. ${name} will need help: a second chicken, ideally a very different one, and eventually the chicks you breed from them.`),
+      h('p', { class: 'lede' }, `The mill has stopped, the last sack of feed is on its crate, and the farmer is asleep. Somebody has to get from the coop to the mill and start it. ${name} cannot do it alone.`),
       h('button', { class: 'btn primary big', onclick: () => { sfx.select(); root.replaceChildren(page2); } }, 'Pick a second chicken'),
     );
   };
@@ -38,7 +38,7 @@ export function renderWelcome(ctx: Ctx): HTMLElement {
     'div',
     { class: 'welcome' },
     h('h1', null, 'Choose a friend'),
-    h('p', { class: 'tag-line' }, 'One is free. The others will wait for you in the Hatchery.'),
+    h('p', { class: 'tag-line' }, 'One comes with you. The others can be bought later.'),
     h(
       'div',
       { class: 'pick-grid' },
@@ -56,7 +56,7 @@ export function renderWelcome(ctx: Ctx): HTMLElement {
         );
       }),
     ),
-    h('p', { class: 'small muted' }, 'Tip: what a chicken can do out on the farm comes from its body. Small ones fit through things; big ones shove things. Their chicks inherit both, and sometimes things neither parent showed.'),
+    h('p', { class: 'small muted' }, 'What a chicken can do comes from its body. Small ones fit through things, big ones shove things, and their chicks can take after either.'),
   );
 
   const choose = (offerId: string) => {

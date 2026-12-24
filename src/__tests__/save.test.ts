@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BACKUP_KEY, MIGRATIONS, SAVE_KEY, clearSave, decodeSave, encodeSave, loadState, migrate, saveState } from '../save/storage';
-import { breed, buyOffer, canBreed, enterShow, freshState, hatch, pickSecondChicken, startNewGame, coopChickens, sendToMeadow, bringBack, warmEggs } from '../state/game';
-import { STARTING_CORN } from '../data/economy';
+import { breed, buyOffer, canBreed, enterShow, freshState, hatch, pickSecondChicken, startNewGame, coopChickens, sendToMeadow, bringBack } from '../state/game';
+import { NEST_SLOTS, STARTING_CORN } from '../data/economy';
 import { SAVE_VERSION } from '../state/types';
 import { BREEDS } from '../data/breeds';
 
@@ -74,8 +74,10 @@ describe('save system', () => {
     hatch(s, egg.id);
     // Simulate a save that somehow contains both the hatched chicken and the egg.
     snapshot.state.chickens = s.chickens;
+    expect(snapshot.state.eggs[0].chicks.length).toBe(3);
     const loaded = decodeSave(JSON.stringify(snapshot), freshState)!;
-    expect(loaded.eggs.length).toBe(0);
+    // the two that were not kept may still be there, the one that hatched may not
+    expect(loaded.eggs.flatMap((e) => e.chicks.map((c) => c.id))).not.toContain(egg.chicks[0]!.id);
     expect(new Set(loaded.chickens.map((c) => c.id)).size).toBe(loaded.chickens.length);
   });
 });
@@ -88,21 +90,17 @@ describe('game rules', () => {
     expect(s.onboarding).toBe('pickSecond');
     expect(s.corn).toBe(STARTING_CORN);
   });
-  it('enforces coop and incubator capacity', () => {
+  it('enforces coop and nest capacity', () => {
     const s = startNewGame(4);
     pickSecondChicken(s, s.hatchery.offers[0]!.id);
     const [a, b] = coopChickens(s);
     s.corn = 1000;
     expect(canBreed(s, a!, a!).ok).toBe(false);
-    expect(breed(s, a!, b!, 1)).not.toBeNull();
-    expect(breed(s, a!, b!, 2)).not.toBeNull();
-    expect(breed(s, a!, b!, 3)).toBeNull(); // incubator full (2)
-    warmEggs(s);
-    hatch(s, s.eggs[0]!.id);
-    hatch(s, s.eggs[0]!.id);
+    for (let i = 0; i < NEST_SLOTS; i++) expect(breed(s, a!, b!, i + 1)).not.toBeNull();
+    expect(breed(s, a!, b!, 99)).toBeNull(); // nest full
+    for (const e of [...s.eggs]) hatch(s, e.id);
     for (let i = 0; i < 10; i++) {
       const e = breed(s, a!, b!, 10 + i);
-      warmEggs(s);
       if (e) hatch(s, e.id);
     }
     expect(coopChickens(s).length).toBe(8);

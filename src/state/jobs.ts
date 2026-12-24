@@ -1,7 +1,6 @@
 import type { Chicken } from '../chickens/chicken';
 import { ancestryLabel } from '../chickens/chicken';
 import { JOB_STAR_PAY, boardJobs, dailyJob, dailyNumber, dayKey, starsFor, type JobDef } from '../farm/jobs';
-import { warmEggs } from './game';
 import type { DailyMark, DailyResult, GameState, Pin } from './types';
 
 /**
@@ -59,7 +58,6 @@ export interface RunReport {
   /** Star pay plus a kernel for each piece of corn picked up. */
   pay: number;
   bestTime: boolean;
-  eggsWarmed: number;
   /** True when this run was the Daily's one scored attempt. */
   scored: boolean;
 }
@@ -79,16 +77,16 @@ export function dailyAttempted(s: GameState, day = dayKey()): DailyResult | null
  * Record a run. Board jobs pay JOB_STAR_PAY for every star beyond your best;
  * the Daily pays for its stars once, on the scored attempt. The corn picked
  * up on the course is paid on every run, so there is always a way to earn feed. Any finished run
- * warms the incubator and counts towards the chicken's Agility Trial.
+ * counts towards the chicken's Agility Trial.
  */
 export function recordJobRun(s: GameState, job: JobDef, chicken: Chicken, out: RunOutcome, opts: { daily: boolean; scored: boolean; day?: string }): RunReport {
   const now = Date.now();
   const day = opts.day ?? dayKey();
   const stars = out.finished ? starsFor(job, out.time, out.corn) : 0;
-  const report: RunReport = { stars, newStars: 0, pay: 0, bestTime: false, eggsWarmed: 0, scored: false };
+  const report: RunReport = { stars, newStars: 0, pay: 0, bestTime: false, scored: false };
   if (out.finished) {
     s.jobs.done += 1;
-    report.eggsWarmed = warmEggs(s);
+    if (s.pin?.id === job.id) s.pin = null;
     const runs = (s.jobs.runs[chicken.id] ??= {});
     const prev = runs[job.id];
     if (!prev || out.time < prev.time) runs[job.id] = { time: Math.round(out.time * 100) / 100, par: job.par, at: now };
@@ -169,8 +167,7 @@ export function shareText(r: DailyResult, chicken: Chicken | null): string {
   return [`Fowl Play Daily #${r.no}`, `${stars} ${time}`, r.marks.map((m) => MARK[m]).join(''), who, 'scottyfncodes.github.io/FOWL-PLAY'].join('\n');
 }
 
+/** Point the breeding page at something, or (null) back at the next obstacle. */
 export function setPin(s: GameState, pin: Pin | null) {
   s.pin = pin;
 }
-
-export const isPinned = (s: GameState, kind: Pin['kind'], id: string) => s.pin?.kind === kind && s.pin.id === id;

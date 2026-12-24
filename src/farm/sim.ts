@@ -1206,7 +1206,6 @@ export class World {
   // Queries for the UI
   // -------------------------------------------------------------------------
 
-  /** Is there something the action button would peck right now? */
   /** Which of the stick's vertical directions mean something here: climbing a post, hiding in a bush. */
   stickHints(): { up: boolean; down: boolean } {
     const body = this.body;
@@ -1215,6 +1214,13 @@ export class World {
     return { up, down };
   }
 
+  /** Standing level with a thing to peck and next to it, facing it or not. */
+  besideTarget(id: string): boolean {
+    const c = this.chicken;
+    return c.onGround && this.entities.some((e) => e.kind === 'target' && e.id === id && !e.done && Math.abs(c.x - (e.x + e.w / 2)) < 60 && Math.abs(c.y - (e.y + e.h)) <= 6);
+  }
+
+  /** Is there something the action button would peck right now? */
   actionHint(): string | null {
     const beak = this.beak();
     for (const e of this.entities) {

@@ -1,5 +1,5 @@
 import { h, svgBox } from '../dom';
-import { openModal, traitChip, timeAgo } from '../components';
+import { backLink, openModal, traitChip, timeAgo } from '../components';
 import { BREEDS, BREED_BY_ID, type BreedDef } from '../../data/breeds';
 import { TRAITS, TRAIT_BY_ID, type TraitCategory } from '../../data/traits';
 import { MILESTONES } from '../../data/milestones';
@@ -11,7 +11,7 @@ import { chickenById, upgradeLevel } from '../../state/game';
 import type { Ctx } from '../ctx';
 import { showTraitInfo } from '../chickenDetail';
 import { SHOW_BY_ID } from '../../data/shows';
-import { ABILITIES, ABILITY_BY_ID, CARRIER_GENES } from '../../genetics/abilities';
+import { ABILITIES, ABILITY_BY_ID, carriedGenes } from '../../genetics/abilities';
 import { markCorn, markLock, markTick } from '../marks';
 import { abilityBadgeRow, showAbilityInfo } from '../abilityBadges';
 import { chickenArt } from '../components';
@@ -42,7 +42,7 @@ export function renderFowldex(ctx: Ctx): HTMLElement {
     ...(['flock', 'abilities', 'breeds', 'traits', 'milestones'] as const).map((t) => h('button', { class: ctx.ui.almanacTab === t ? 'active' : '', role: 'tab', onclick: () => { sfx.tap(); ctx.ui.almanacTab = t; ctx.rerender(); } }, { flock: 'Flock', abilities: 'Abilities', breeds: 'Breeds', traits: 'Traits', milestones: 'Milestones' }[t])),
   );
   const body = ctx.ui.almanacTab === 'flock' ? flockTab(ctx) : ctx.ui.almanacTab === 'abilities' ? abilitiesTab(ctx) : ctx.ui.almanacTab === 'breeds' ? breedsTab(ctx) : ctx.ui.almanacTab === 'traits' ? traitsTab(ctx) : milestonesTab(ctx);
-  return h('div', null, h('div', { class: 'screen-title' }, h('h1', null, 'Fowldex')), h('p', { class: 'lede' }, 'Every chicken you have made, everything they can do, and silhouettes of everything you have not found yet.'), tabs, body);
+  return h('div', null, backLink(ctx, 'coop', 'The flock'), h('div', { class: 'screen-title' }, h('h1', null, 'Fowldex')), h('p', { class: 'lede' }, 'Every chicken you have made, everything they can do, and silhouettes of everything you have not found yet.'), tabs, body);
 }
 
 // ---------------------------------------------------------------------------
@@ -62,8 +62,7 @@ function flockTab(ctx: Ctx): HTMLElement {
     const v = viewOf(c);
     const a = abilitiesOfChicken(c);
     const parents = c.parents ? c.parents.map((id) => byId.get(id)) : null;
-    const carriers = c.knownGenes.map((g) => CARRIER_GENES.find((x) => x.abilityId === g)?.name ?? g);
-    const unproven = CARRIER_GENES.filter((g) => !c.knownGenes.includes(g.abilityId)).length;
+    const carriers = carriedGenes(c.genotype).map((g) => ABILITY_BY_ID[g.abilityId]?.short ?? g.name);
     const done = solvedBy.get(c.id) ?? [];
     return h(
       'button',
@@ -76,9 +75,9 @@ function flockTab(ctx: Ctx): HTMLElement {
         h('div', { class: 'name' }, c.name, c.favorite ? ' ★' : ''),
         h('div', { class: 'sub' }, `Generation ${c.generation}${c.status === 'meadow' ? ' · in the meadow' : ''}`),
         h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Can'), abilityBadgeRow(a, { max: 8, empty: 'nothing special. Yet.' })),
-        h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Hidden'), h('span', { class: 'small' }, carriers.length ? `carries ${carriers.join(', ')}${unproven ? ' · ???' : ''}` : '???')),
-        parents ? h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Parents'), h('span', { class: 'small' }, parents.map((p) => (p ? `No.${String(p.no).padStart(3, '0')} ${p.name}` : 'a departed chicken')).join(' × '))) : h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Origin'), h('span', { class: 'small' }, c.origin === 'found' ? 'Hatched from a mystery egg' : c.origin === 'hatchery' ? 'Adopted' : c.origin === 'starter' ? 'Your first chicken' : 'Chosen on day one')),
-        done.length ? h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Solved'), h('span', { class: 'small' }, done.join(' '))) : null,
+        carriers.length ? h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Carries'), h('span', { class: 'small' }, carriers.join(', '))) : null,
+        parents ? h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Parents'), h('span', { class: 'small' }, parents.map((p) => (p ? `No.${String(p.no).padStart(3, '0')} ${p.name}` : 'a chicken long gone')).join(' × '))) : h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Origin'), h('span', { class: 'small' }, c.origin === 'found' ? 'Hatched from a mystery egg' : c.origin === 'hatchery' ? 'Adopted' : c.origin === 'starter' ? 'Your first chicken' : 'Chosen on day one')),
+        done.length ? h('div', { class: 'dex-line' }, h('span', { class: 'label' }, 'Cleared'), h('span', { class: 'small' }, done.join(' '))) : null,
       ),
     );
   };
@@ -86,7 +85,7 @@ function flockTab(ctx: Ctx): HTMLElement {
   return h(
     'div',
     null,
-    h('div', { class: 'small', style: { display: 'flex', justifyContent: 'space-between' } }, h('b', null, `${all.length} chickens recorded`), h('span', { class: 'muted' }, `${all.filter((c) => c.knownGenes.length).length} with proven hidden genes`)),
+    h('div', { class: 'small', style: { display: 'flex', justifyContent: 'space-between' } }, h('b', null, `${all.length} chickens recorded`)),
     h('div', { class: 'dex-list' }, ...all.map(entry), ...placeholders),
   );
 }
@@ -238,15 +237,13 @@ function milestonesTab(ctx: Ctx): HTMLElement {
       case 'mutation':
         return `${who ?? 'A chick'} hatched with a mutation`;
       case 'mission':
-        return `${who ?? 'Someone'} solved ${MISSION_BY_ID[e.refId]?.name ?? 'a problem'}`;
+        return `${who ?? 'Someone'} cleared ${MISSION_BY_ID[e.refId]?.name ?? 'an obstacle'}`;
       case 'routes':
-        return `Every way into ${MISSION_BY_ID[e.refId]?.name ?? 'a problem'} stamped`;
+        return `Every way past ${MISSION_BY_ID[e.refId]?.name ?? 'an obstacle'} found`;
       case 'job':
         return `${who ?? 'Someone'} ran ${e.refId}`;
       case 'ability':
         return `${who ?? 'Someone'} showed ${ABILITY_BY_ID[e.refId]?.name ?? 'a new ability'}`;
-      case 'carrier':
-        return `${who ?? 'Someone'} proved to carry ${CARRIER_GENES.find((g) => g.abilityId === e.refId)?.name ?? 'a hidden gene'}`;
       default:
         return e.refId;
     }

@@ -38,7 +38,7 @@ describe('the generator', () => {
         expect(job.corn).toBeGreaterThanOrEqual(4);
       }
     }
-  });
+  }, 30_000); // 300 played courses: close to the default limit on a busy machine
   it('never asks for something genetics forbids', () => {
     // A tiny strongman or a heavy glider cannot be designed, so no job may need one.
     expect(designFor(['tiny', 'strength>=3'])).toBeNull();

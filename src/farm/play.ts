@@ -1,21 +1,23 @@
 import { h } from '../ui/dom';
 import type { Ctx } from '../ui/ctx';
 import { chickenById } from '../state/game';
-import { abilitiesOfChicken, applyFarmEvent, currentMission, emptyOutingReport, finishOuting, lookOf, missionClues, startOuting, type OutingReport } from '../state/farm';
+import { abilitiesOfChicken, applyFarmEvent, currentMission, emptyOutingReport, finishOuting, lookOf, missionSolved, startOuting, type OutingReport } from '../state/farm';
+import { openToAll } from '../state/breedHelp';
 import { findJob, formatTime, recordJobRun, shareText, startDaily, type RunReport } from '../state/jobs';
 import { viewOf, type Chicken } from '../chickens/chicken';
 import { World } from './sim';
 import { FARM_LEVEL, MISSION_X } from './level';
 import { WOODS_LEVEL, WOODS_X } from './woods';
-import { COACH_ORDER, COACH_WALK_PX, coachStep, coachText } from './coach';
+import { COACH_STEPS, COACH_WALK_PX, coachNumber, coachStep, coachText } from './coach';
 import { FarmRenderer, computeCamera, type Camera, type ChickenDrawState, type FlockDraw } from './render';
 import { spritesFor, type FrameName } from './sprites';
 import type { Input, LevelDef, WorldEvent } from './types';
-import { LORE, MISSION_BY_ID, MISSIONS, type MissionDef } from './missions';
-import { starsFor, wayLabel, type JobDef } from './jobs';
+import { comboWords, LORE, MISSION_BY_ID, MISSIONS, routeWords, routeWorks, stopNumber, type MissionDef } from './missions';
+import { starsFor, type JobDef } from './jobs';
+import { meets, wayLabel } from '../genetics/design';
+import { POSTS } from './signs';
 import { chickenArt, clearToasts, toast } from '../ui/components';
 import { sfx } from '../audio/sfx';
-import { CLUE_TEXT } from './clues';
 import { storyDone } from '../state/story';
 import { openLastPage } from '../ui/lastPage';
 import { PAUSE_ICON, markCorn } from '../ui/marks';
@@ -25,12 +27,13 @@ const STEP = 1 / 60;
 
 /** Where an outing goes and what it is for. */
 export type OutingPlan =
-  | { kind: 'explore'; area: 'farm' | 'woods'; replay?: string }
+  /** To one obstacle on the course. One already cleared is set up again, to find another way past. */
+  | { kind: 'explore'; to: string }
   | { kind: 'job'; jobId: string; daily: boolean };
 
 const X_OF: Record<string, number> = { ...MISSION_X, ...WOODS_X };
 
-/** Back to the last nest before a problem, so a replay starts close to it. */
+/** The last nest before an obstacle, so an outing starts close to it. Undefined means the coop door. */
 function spawnBefore(level: LevelDef, x: number): { x: number; y: number } | undefined {
   let best: { x: number; y: number } | undefined;
   for (const e of level.entities) if (e.kind === 'checkpoint' && e.x < x - 80 && (!best || e.x > best.x)) best = { x: e.x, y: e.y };
@@ -39,13 +42,13 @@ function spawnBefore(level: LevelDef, x: number): { x: number; y: number } | und
 
 /**
  * The outing: full-screen canvas, touch controls, thought bubbles and the
- * mission cards. Up to three chickens can come; one is steered at a time and
+ * obstacle cards. Up to three chickens can come; one is steered at a time and
  * the others stay exactly where they were left (still holding a plate down,
  * still hiding in a bush). Everything the simulation reports is written to
  * the save immediately, so a refresh mid-outing loses nothing important.
  *
  * A job is the same thing on a generated course, with a stopwatch and a
- * results card instead of mission cards.
+ * results card instead.
  */
 export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   const party = chickenIds.map((id) => chickenById(ctx.state, id)).filter((c): c is Chicken => !!c && c.status === 'coop');
@@ -62,9 +65,10 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   const scored = isJob && plan.daily ? ctx.store.commit((s) => startDaily(s, job!, team[0]!)) : false;
   clearToasts();
   const s0 = ctx.state;
-  const replay = plan.kind === 'explore' && plan.replay ? MISSION_BY_ID[plan.replay] ?? null : null;
-  const level: LevelDef = job ? job.level : plan.kind === 'explore' && plan.area === 'woods' ? WOODS_LEVEL : FARM_LEVEL;
-  // Replaying a solved problem to find another way: put its own doors back and start near it.
+  const target = plan.kind === 'explore' ? MISSION_BY_ID[plan.to] ?? currentMission(s0) : null;
+  const replay = target && missionSolved(s0, target.id) ? target : null;
+  const level: LevelDef = job ? job.level : target?.area === 'woods' ? WOODS_LEVEL : FARM_LEVEL;
+  // Back at a cleared obstacle to find another way: put its own doors back.
   const resets = new Set(replay?.resets ?? []);
   const world = new World(level, {
     abilities: abilitiesOfChicken(team[0]!),
@@ -75,7 +79,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     cornTaken: job ? [] : s0.farm.cornTaken,
     eggsTaken: job ? [] : s0.farm.eggsTaken,
     lore: Object.keys(s0.farm.lore),
-    spawn: replay ? spawnBefore(level, X_OF[replay.id] ?? 0) : undefined,
+    spawn: target ? spawnBefore(level, X_OF[target.id] ?? 0) : undefined,
   });
   const flockDraw: FlockDraw[] = team.map((c) => ({ sprites: spritesFor(viewOf(c)), state: { frame: 'stand', rot: 0, squashX: 1, squashY: 1, alpha: 1 } }));
   const report: OutingReport = emptyOutingReport();
@@ -84,7 +88,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   // ---- DOM ------------------------------------------------------------------
   const canvas = h('canvas', { class: 'farm-canvas' });
   const renderer = new FarmRenderer(canvas);
-  const missionChip = h('button', { class: 'farm-chip mission', type: 'button', onclick: () => openBoard() }, '');
+  const missionChip = h('button', { class: 'farm-chip mission', type: 'button', onclick: () => openPause() }, '');
   const cornCount = h('span', null, String(ctx.state.corn));
   const cornChip = h('div', { class: 'farm-chip corn', title: 'Corn' }, markCorn(), cornCount);
   const pauseBtn = h('button', { class: 'farm-chip icon', type: 'button', 'aria-label': 'Pause', onclick: () => openPause(), html: PAUSE_ICON });
@@ -95,7 +99,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   const banner = h('div', { class: 'farm-banner', hidden: true });
   const flash = h('div', { class: 'farm-flash' });
   // The first outing coaches walk, jump, peck until breakfast is served.
-  let coaching = plan.kind === 'explore' && plan.area === 'farm' && !replay && !ctx.state.farm.missions.breakfast?.solvedAt;
+  let coaching = target?.id === 'breakfast' && !replay;
   const coachNo = h('span', { class: 'label' }, '');
   const coachSay = h('span', null, '');
   const coach = h('div', { class: 'coach', role: 'status', 'aria-live': 'polite', hidden: true }, coachNo, coachSay);
@@ -118,11 +122,10 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     : h('div', { class: 'farm-hud-row' }, missionChip, h('div', { class: 'grow' }), nameChip, cornChip, pauseBtn);
   const root = h(
     'div',
-    { class: `farm-root ${isJob ? 'is-job' : ''} ${team.length > 1 ? 'is-party' : ''}`, role: 'application', 'aria-label': job ? job.name : plan.kind === 'explore' && plan.area === 'woods' ? 'The Woods' : 'The farm' },
+    { class: `farm-root ${isJob ? 'is-job' : ''} ${team.length > 1 ? 'is-party' : ''}`, role: 'application', 'aria-label': job ? job.name : target?.area === 'woods' ? 'The Woods' : 'The farm' },
     canvas,
     flash,
-    h('div', { class: 'farm-hud' }, hudRow, banner, coach),
-    bubble,
+    h('div', { class: 'farm-hud' }, hudRow, banner, coach, bubble),
     hint,
     controls,
     overlay,
@@ -374,6 +377,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     const c = world.chicken;
     renderer.floatText(c.x, c.y - c.h - 26, activeChicken().name);
     updateNameChip();
+    updateNotices();
   }
   updateNameChip();
 
@@ -406,12 +410,15 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     bubble.classList.remove('pop');
     void bubble.offsetWidth;
     bubble.classList.add('pop');
+    // The notice and the thought share the top of the screen; what the chicken just noticed is the newer news.
+    banner.hidden = true;
     if (bubbleTimer) clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => { bubble.hidden = true; }, long ? 6500 : 3800);
   };
   const showBanner = (kicker: string, title: string, body: string, ms = 5200) => {
     banner.replaceChildren(h('div', { class: 'k' }, kicker), h('div', { class: 't' }, title), ...(body ? [h('div', { class: 'd' }, body)] : []));
     banner.hidden = false;
+    bubble.hidden = true;
     banner.classList.remove('pop');
     void banner.offsetWidth;
     banner.classList.add('pop');
@@ -424,20 +431,42 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     flash.classList.add('go');
     setTimeout(() => flash.classList.remove('go'), 500);
   };
+  /** The obstacle in hand: the one this outing is for until it is cleared, then the next on the course. */
+  const inHand = (): MissionDef | null => {
+    if (!target) return null;
+    if (report.newRoutes.length || (!replay && missionSolved(ctx.state, target.id))) {
+      const next = currentMission(ctx.state);
+      return next && next.area === target.area ? next : null;
+    }
+    return target;
+  };
+  function updateNotices() {
+    const m = inHand();
+    const post = m ? POSTS[m.id] : undefined;
+    const a = abilitiesOfChicken(activeChicken());
+    renderer.notices = {
+      goals: post?.goals ?? [],
+      tags: (post?.signs ?? []).map((sign) => {
+        const sol = m!.solutions.find((x) => x.method === sign.method)!;
+        const ways = sign.role !== undefined ? [sol.roles![sign.role]!] : sol.ways ?? [];
+        return { x: sign.x, y: sign.y, text: ways.map(comboWords).join(' or '), on: ways.some((w) => w.every((n) => meets(a, n))) };
+      }),
+    };
+  }
+  const announced = new Set<string>();
+  /** Say what is in the way and what to do about it, once per obstacle. */
+  const announce = (m: MissionDef) => {
+    if (announced.has(m.id)) return;
+    announced.add(m.id);
+    showBanner(m.optional ? 'an extra' : `obstacle ${stopNumber(m)}`, m.name, m.task, 7000);
+  };
   const updateMissionChip = () => {
-    if (job) {
-      missionChip.textContent = job.name;
-      return;
-    }
-    if (replay) {
-      missionChip.textContent = `${replay.name}: another way`;
-      return;
-    }
-    const m = currentMission(ctx.state);
-    const known = m && ctx.state.farm.missions[m.id];
-    missionChip.textContent = !m ? 'All problems solved' : known ? m.name : 'Explore →';
+    const m = inHand();
+    missionChip.textContent = job ? job.name : m ? (m.optional ? m.name : `${stopNumber(m).split(' ')[0]}. ${m.name}`) : 'The way is clear';
+    if (!job) updateNotices();
   };
   updateMissionChip();
+  if (target && !coaching) announce(target);
 
   // ---- jobs: the stopwatch, corn and a mark for each obstacle ----------------
   let jobTime = 0;
@@ -519,11 +548,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
           break;
         case 'missionDiscovered': {
           const def = MISSION_BY_ID[ev.mission];
-          const known = !!ctx.state.farm.missions[ev.mission];
-          if (def && !known) {
-            showBanner('A PROBLEM', def.name, def.problem, 7000);
-            sfx.discovery();
-          }
+          if (def && def.id === inHand()?.id && !coaching) announce(def);
           stateEvents.push(ev);
           commitNeeded = true;
           break;
@@ -531,7 +556,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
         case 'missionSolved':
           if (ev.mission === 'breakfast' && coaching) {
             coaching = false;
-            updateCoach(false);
+            updateCoach(false, false);
           }
           stateEvents.push(ev);
           commitNeeded = true;
@@ -568,12 +593,11 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
         cornChip.classList.add('bump');
       }
       for (let i = before.eggs; i < report.eggs.length; i++) {
-        const egg = report.eggs[i]!;
-        showBanner('FOUND', 'A mystery egg', `Nobody knows whose it is. It is in your incubator now, next to ${egg.child.name}'s future.`, 6000);
+        showBanner('found', 'A mystery egg', 'Nobody knows whose it is. It is in the nest on the Breed page, waiting to hatch.', 6000);
         sfx.rare();
       }
       if (report.eggsLeft > 0 && stateEvents.some((e) => e.type === 'egg')) {
-        showThought('An egg! But the incubator is full. Hatch something and come back for it.', true);
+        showThought('An egg! But the nest is full. Hatch something and come back for it.', true);
         for (const ev of stateEvents) if (ev.type === 'egg') world.eggsTaken.delete(ev.id);
         for (const e of world.entities) if (e.kind === 'egg' && !ctx.state.farm.eggsTaken.includes(e.id)) e.taken = false;
       }
@@ -582,7 +606,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
         const sol = r.mission.solutions.find((x) => x.method === r.method);
         sfx.rare();
         renderer.burst(world.chicken.x, world.chicken.y - world.chicken.h, 'sparkle', 12);
-        showBanner(r.allDone ? 'EVERY WAY IN' : 'NEW ROUTE', `${r.mission.name}: ${sol?.stamp ?? r.method}`, r.allDone ? `Every route found. +${r.bonus} corn.` : `${sol?.label ?? 'Another way'}. Stamped on the board.`, 6500);
+        openWayFound(r.mission, sol?.label ?? 'Found another way', r.allDone ? r.bonus : 0);
       }
       for (let i = before.solved; i < report.solved.length; i++) {
         const { mission, method } = report.solved[i]!;
@@ -652,7 +676,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   };
 
   const spawnX = world.chicken.x;
-  const updateCoach = (canPeck: boolean) => {
+  const updateCoach = (canPeck: boolean, onCrate: boolean) => {
     if (coaching && ctx.state.farm.missions.breakfast?.solvedAt) coaching = false;
     if (!coaching) {
       coach.hidden = true;
@@ -662,18 +686,18 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     }
     const walked = world.chicken.x - spawnX;
     if (walked >= COACH_WALK_PX) walkedOnce = true;
-    const step = coachStep({ walked, canPeck }, walkedOnce);
+    const step = coachStep({ walked, canPeck, onCrate }, walkedOnce);
     const key = `${step}:${usingKeys}`;
     if (key === coachShown) return;
     coachShown = key;
-    coachNo.textContent = `${COACH_ORDER.indexOf(step) + 1} of ${COACH_ORDER.length}`;
+    coachNo.textContent = `${coachNumber(step)} of ${COACH_STEPS}`;
     coachSay.textContent = coachText(step, usingKeys);
     coach.hidden = false;
     root.classList.add('coaching');
     coach.classList.remove('pop');
     void coach.offsetWidth;
     coach.classList.add('pop');
-    stickBase.classList.toggle('coach-target', step === 'walk');
+    stickBase.classList.toggle('coach-target', step === 'walk' || step === 'turn');
     jumpBtn.classList.toggle('coach-target', step === 'jump');
     peckBtn.classList.toggle('coach-target', step === 'peck');
   };
@@ -704,7 +728,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
         hint.textContent = ah ?? '';
         peckBtn.classList.toggle('lit', !!ah);
       }
-      if (coaching) updateCoach(!!ah);
+      if (coaching) updateCoach(!!ah, world.besideTarget('sack'));
       const sh = world.stickHints();
       stickUp.classList.toggle('avail', sh.up);
       stickDown.classList.toggle('avail', sh.down);
@@ -725,18 +749,39 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     else requestAnimationFrame(() => content.querySelector<HTMLElement>('.btn.primary')?.focus({ preventScroll: true }));
   };
 
+  /** The ways past an obstacle, what each takes, and which of the party has it. */
+  const wayList = (m: MissionDef) => {
+    const able = team.map((c) => ({ c, a: abilitiesOfChicken(c) }));
+    return h(
+      'ul',
+      { class: 'way-list' },
+      m.solutions.map((sol) => {
+        const who = sol.team ? (sol.team(able.map((x) => x.a)) ? team : []) : able.filter((x) => sol.needs(x.a)).map((x) => x.c);
+        return h('li', { class: who.length ? 'can' : '' }, h('span', { class: 'needs' }, routeWords(sol)), h('span', { class: 'how' }, `${sol.how}.`));
+      }),
+    );
+  };
+
   const openPause = () => {
     if (job) return openJobPause();
-    const m = replay ?? currentMission(ctx.state);
+    const m = inHand();
+    const can = m?.solutions.some((sol) => routeWorks(sol, team.map(abilitiesOfChicken)));
     setOverlay(
       h(
         'div',
-        { class: 'farm-card' },
-        h('div', { class: 'kicker' }, 'Paused'),
-        h('h2', null, team[world.active]?.name ?? team[0]!.name),
-        team.length > 1 ? h('p', { class: 'small' }, `Out with ${team.filter((_, i) => i !== world.active).map((c) => c.name).join(' and ')}`) : null,
-        h('p', { class: 'small muted' }, m ? `${replay ? 'Finding another way into' : 'Current problem'}: ${m.name}` : 'Every problem is solved.'),
-        h('div', { class: 'farm-card-actions' }, h('button', { class: 'btn primary big', onclick: () => setOverlay(null) }, 'Keep going'), h('button', { class: 'btn', onclick: () => openBoard() }, 'The problem'), h('button', { class: 'btn', onclick: () => close('switch') }, 'Switch chickens'), h('button', { class: 'btn ghost', onclick: () => close('coop') }, 'Back to the coop')),
+        { class: 'farm-card pause-card' },
+        h('div', { class: 'kicker' }, m ? (m.optional ? 'paused · an extra' : `paused · obstacle ${stopNumber(m)}`) : 'paused'),
+        h('h2', null, m ? m.name : 'The way is clear'),
+        m ? h('p', { class: 'lede' }, `${m.barrier} ${m.task}`) : h('p', { class: 'lede' }, 'Nothing else is in the way here. Back to the course for what comes next.'),
+        m ? wayList(m) : null,
+        h(
+          'div',
+          { class: 'farm-card-actions' },
+          h('button', { class: `btn big ${can !== false ? 'primary' : ''}`, onclick: () => setOverlay(null) }, 'Keep going'),
+          m && m.id !== 'breakfast' ? h('button', { class: `btn ${can === false ? 'primary' : ''}`, onclick: () => close('breed', m) }, `Breed for ${m.name}`) : null,
+          h('button', { class: 'btn', onclick: () => close('switch') }, 'Send someone else'),
+          h('button', { class: 'btn ghost', onclick: () => close('coop') }, 'Back to the course'),
+        ),
         h('p', { class: 'small muted controls-help' }, controlsHelp(team.length > 1)),
       ),
     );
@@ -748,7 +793,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
       h(
         'div',
         { class: 'farm-card' },
-        h('div', { class: 'kicker' }, daily ? `Daily Job${scored ? ', scored attempt' : ', practice'}` : 'Job paused'),
+        h('div', { class: 'kicker' }, daily ? `daily job${scored ? ', scored attempt' : ', practice'}` : 'paused'),
         h('h2', null, job!.name),
         h('p', { class: 'small muted' }, `Par ${formatTime(job!.par)} · ${job!.corn} corn on the course · the stopwatch is stopped.`),
         h('ul', { class: 'clue-list' }, job!.obstacles.map((o) => h('li', null, `${o.label}: ${o.ways.map(wayLabel).join(', or ')}`))),
@@ -758,29 +803,26 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
           { class: 'farm-card-actions' },
           h('button', { class: 'btn primary big', onclick: () => setOverlay(null) }, 'Keep going'),
           scored ? null : h('button', { class: 'btn', onclick: () => restartJob() }, 'Start again'),
-          h('button', { class: 'btn ghost', onclick: () => close('board') }, scored ? 'Give up' : 'Back to the board'),
+          h('button', { class: 'btn ghost', onclick: () => close('board') }, scored ? 'Give up' : 'Back to odd jobs'),
         ),
         h('p', { class: 'small muted controls-help' }, controlsHelp(false)),
       ),
     );
   };
 
-  const openBoard = () => {
-    if (job) return openJobPause();
-    const s = ctx.state;
-    const near = nearestMission(world.chicken.x, s, plan.kind === 'explore' ? plan.area : 'farm');
-    const show = replay ?? near ?? currentMission(s);
-    const clues = show ? missionClues(s, show.id) : [];
+  /** A cleared obstacle, cleared again a new way. */
+  const openWayFound = (def: MissionDef, label: string, bonus: number) => {
+    const found = ctx.state.farm.missions[def.id]?.routes.length ?? 1;
     setOverlay(
       h(
         'div',
-        { class: 'farm-card' },
-        h('div', { class: 'kicker' }, show && s.farm.missions[show.id]?.solvedAt ? 'Solved' : 'The problem'),
-        h('h2', null, show ? show.name : 'Nothing yet'),
-        h('p', { class: 'lede' }, show ? (s.farm.missions[show.id] ? show.problem : 'Something is out there. Go and look.') : 'Head right. The farm will explain itself.'),
-        clues.length ? h('div', { class: 'section-h' }, 'What we know') : null,
-        clues.length ? h('ul', { class: 'clue-list' }, clues.map((id) => h('li', null, CLUE_TEXT[`${show!.id}:${id}`] ?? id))) : null,
-        h('div', { class: 'farm-card-actions' }, h('button', { class: 'btn primary big', onclick: () => setOverlay(null) }, 'Keep going'), h('button', { class: 'btn ghost', onclick: () => close('switch') }, 'Try different chickens')),
+        { class: 'farm-card complete' },
+        h('div', { class: 'kicker' }, 'another way'),
+        h('h2', null, def.name),
+        chickenArt(viewOf(activeChicken()), 'art small'),
+        h('p', { class: 'lede' }, `${label}.`),
+        h('p', { class: 'small' }, bonus ? `That is every way there is. +${bonus} corn.` : `${found} of ${def.solutions.length} ways found.`),
+        h('div', { class: 'farm-card-actions' }, h('button', { class: 'btn primary big', onclick: () => close('coop') }, 'Back to the course'), h('button', { class: 'btn', onclick: () => setOverlay(null) }, 'Stay out a while')),
       ),
     );
   };
@@ -788,25 +830,47 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
   const openMissionComplete = (def: MissionDef, method: string) => {
     const sol = def.solutions.find((x) => x.method === method);
     const who = activeChicken();
-    const isFarmEnd = def.id === 'doorbell';
-    const isWoodsEnd = def.id === 'mill';
     sfx.rare();
     renderer.burst(world.chicken.x, world.chicken.y - world.chicken.h, 'sparkle', 12);
-    const routes = ctx.state.farm.missions[def.id]?.routes.length ?? 1;
     // The first time the wheel turns, the card leads to the last page of the book.
-    const theEnd = isWoodsEnd && !replay && storyDone(ctx.state);
-    const ending = isFarmEnd ? 'That was the last problem on the farm. The Woods are open: choose them on the Farm board next time you head out.' : isWoodsEnd ? (theEnd ? 'The wheel turns again. That was the last problem anybody knows about.' : 'The wheel turns again. Every problem has more than one way in: the board shows which you have not found.') : def.afterword;
+    const theEnd = def.id === 'mill' && storyDone(ctx.state);
+    const next = def.optional ? null : currentMission(ctx.state);
+    const flock = team.map(abilitiesOfChicken);
+    const works = next?.solutions.filter((x) => routeWorks(x, flock)) ?? [];
+    const here = !!next && next.area === def.area;
+    // Someone out here is made for the next one, or it is open to anybody.
+    const goOn = here && works.length > 0;
+    const made = works.find((x) => !openToAll(x)) ?? works[0];
     setOverlay(
       h(
         'div',
         { class: 'farm-card complete' },
-        h('div', { class: 'kicker' }, 'Mission complete'),
+        h('div', { class: 'kicker' }, def.optional ? 'an extra, cleared' : `cleared, ${stopNumber(def)}`),
         h('h2', null, def.done),
         chickenArt(viewOf(who), 'art small'),
-        h('p', { class: 'lede' }, `${team.length > 1 && sol?.team ? team.map((c) => c.name).join(' and ') : who.name}: ${sol ? sol.label.toLowerCase() : 'found a way'}.`),
-        h('p', { class: 'small' }, def.solutions.length > 1 ? `+${def.reward} corn · route ${routes} of ${def.solutions.length} stamped` : `+${def.reward} corn`),
-        h('p', { class: 'small muted' }, ending),
-        h('div', { class: 'farm-card-actions' }, isFarmEnd || isWoodsEnd ? null : h('button', { class: 'btn primary big', onclick: () => setOverlay(null) }, 'Keep exploring'), theEnd ? h('button', { class: 'btn primary big', onclick: () => close('ending') }, 'Read the last page') : h('button', { class: isFarmEnd || isWoodsEnd ? 'btn primary big' : 'btn', onclick: () => close('coop') }, 'Back to the coop')),
+        h('p', { class: 'lede' }, `${team.length > 1 && sol?.team ? team.map((c) => c.name).join(' and ') : who.name} ${lowerFirst(sol?.label ?? 'found a way')}.`),
+        h('p', { class: 'small' }, `+${def.reward} corn`),
+        h('p', { class: 'small muted' }, def.afterword),
+        next
+          ? h(
+              'div',
+              { class: 'next-up' },
+              h('div', { class: 'label' }, 'next'),
+              h('b', null, next.name),
+              h('p', { class: 'small' }, next.barrier),
+              made ? h('p', { class: 'small can' }, openToAll(made) ? 'Anyone can try this one.' : `${(made.team ? team : team.filter((_, i) => made.needs(flock[i]!))).map((c) => c.name).slice(0, made.team ? 3 : 1).join(' and ')} can do it: ${lowerFirst(made.how)}.`) : null,
+            )
+          : null,
+        h(
+          'div',
+          { class: 'farm-card-actions' },
+          theEnd
+            ? h('button', { class: 'btn primary big', onclick: () => close('ending') }, 'Read the last page')
+            : goOn
+              ? h('button', { class: 'btn primary big', onclick: () => { setOverlay(null); announce(next!); } }, 'Keep going')
+              : h('button', { class: 'btn primary big', onclick: () => close('coop') }, 'Back to the course'),
+          goOn ? h('button', { class: 'btn', onclick: () => close('coop') }, 'Back to the course') : null,
+        ),
       ),
     );
   };
@@ -843,26 +907,25 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
       h(
         'div',
         { class: 'farm-card complete job-done' },
-        h('div', { class: 'kicker' }, daily ? (scored ? 'Daily Job, scored' : 'Daily Job, practice') : 'Job done'),
+        h('div', { class: 'kicker' }, daily ? (scored ? 'daily job, scored' : 'daily job, practice') : 'job done'),
         h('h2', null, job!.name),
         starRow,
         h('p', { class: 'job-time' }, h('span', null, formatTime(jobTime)), h('span', { class: 'muted' }, ` par ${formatTime(job!.par)} · corn ${jobCorn}/${job!.corn}`)),
         h('p', { class: 'small' }, res.pay > 0 ? `+${res.pay} corn${res.newStars ? ` for ${res.newStars} new star${res.newStars > 1 ? 's' : ''}` : ''}.` : 'No new stars this time.', res.bestTime && !daily ? ' A new best time.' : ''),
-        res.eggsWarmed ? h('p', { class: 'small' }, `The incubator is warm: ${res.eggsWarmed} egg${res.eggsWarmed > 1 ? 's are' : ' is'} ready to hatch.`) : null,
         share ? h('pre', { class: 'share-grid' }, share) : null,
         h(
           'div',
           { class: 'farm-card-actions' },
           share ? h('button', { class: 'btn primary big', onclick: (e: Event) => void copyShare(share, e.currentTarget as HTMLButtonElement) }, 'Copy result') : null,
           daily && scored ? null : h('button', { class: share ? 'btn' : 'btn primary big', onclick: () => close('rerun') }, 'Run it again'),
-          h('button', { class: share ? 'btn' : 'btn', onclick: () => close('board') }, 'Back to the board'),
+          h('button', { class: share ? 'btn' : 'btn', onclick: () => close('board') }, 'Back to odd jobs'),
         ),
       ),
     );
   }
 
   // ---- close -------------------------------------------------------------------
-  const close = (why: 'coop' | 'switch' | 'board' | 'rerun' | 'ending') => {
+  const close = (why: 'coop' | 'switch' | 'board' | 'rerun' | 'ending' | 'breed', forWhat?: MissionDef) => {
     if (closed) return;
     closed = true;
     cancelAnimationFrame(raf);
@@ -871,8 +934,7 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
     window.removeEventListener('blur', onBlur);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('resize', resize);
-    let warmed = 0;
-    if (!job) ctx.store.commit((s) => { warmed = finishOuting(s, world, report.solved.length + report.newRoutes.length > 0); });
+    if (!job) ctx.store.commit((s) => finishOuting(s, world));
     root.remove();
     document.body.classList.remove('farm-open');
     if (dbg) delete dbg.farm;
@@ -881,22 +943,19 @@ export function openOuting(ctx: Ctx, chickenIds: string[], plan: OutingPlan) {
       openOuting(ctx, [team[0]!.id], plan);
       return;
     }
-    ctx.navigate('farm');
-    if (why === 'switch') {
-      ctx.chooseOuting(plan.kind === 'explore' ? { kind: 'explore', area: plan.area, replay: plan.replay } : undefined);
+    if (why === 'breed' && forWhat) {
+      ctx.aimAt(forWhat.id);
       return;
     }
-    if (job) return;
-    const bits: string[] = [];
-    if (report.corn > 0) bits.push(`+${report.corn} corn`);
-    if (warmed > 0) bits.push(`${warmed} egg${warmed > 1 ? 's' : ''} ready to hatch`);
-    if (why === 'ending') {
-      openLastPage(ctx);
-      return;
-    }
-    if (bits.length || report.solved.length > 0) toast(`${team.length > 1 ? 'Everyone is' : `${team[0]!.name} is`} back in the coop. ${bits.join(' · ')}`.trim());
+    if (report.solved.length) ctx.ui.stop = null;
+    ctx.navigate(job ? 'jobs' : 'farm');
+    if (why === 'switch') ctx.chooseOuting(target ? { kind: 'explore', to: inHand()?.id ?? target.id } : undefined);
+    else if (why === 'ending') openLastPage(ctx);
+    else if (!job && report.corn > 0 && !report.solved.length) toast(`Home again, with ${report.corn} corn.`);
   };
 }
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 async function copyShare(text: string, btn: HTMLButtonElement) {
   let ok = false;
@@ -917,20 +976,6 @@ async function copyShare(text: string, btn: HTMLButtonElement) {
   }
   btn.textContent = ok ? 'Copied' : 'Select and copy';
   sfx.select();
-}
-
-function nearestMission(x: number, s: { farm: { missions: Record<string, unknown> } }, area: 'farm' | 'woods') {
-  let best: MissionDef | null = null;
-  let bestD = Infinity;
-  for (const m of MISSIONS) {
-    if (m.area !== area || !s.farm.missions[m.id]) continue;
-    const d = Math.abs((X_OF[m.id] ?? 0) - x);
-    if (d < bestD) {
-      bestD = d;
-      best = m;
-    }
-  }
-  return bestD < 700 ? best : null;
 }
 
 function controlsHelp(party: boolean): string {

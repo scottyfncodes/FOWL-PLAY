@@ -1,3 +1,4 @@
+import { copies, type Genotype } from './loci';
 import type { Phenotype } from './phenotype';
 
 /**
@@ -158,13 +159,17 @@ export function abilityIds(a: Abilities): string[] {
   return abilityBadges(a).map((b) => b.id);
 }
 
-/** The recessive/hidden genes that matter on the farm, for carrier detection. */
-export const CARRIER_GENES: { locus: 'legLen' | 'web' | 'grip' | 'dig' | 'spring' | 'habit' | 'nerve'; allele: string; abilityId: string; name: string }[] = [
+/** The recessive genes that matter on the farm: one copy does nothing for the bird, but it can be passed on. */
+export const CARRIER_GENES: { locus: 'legLen' | 'web' | 'grip' | 'dig' | 'spring' | 'habit'; allele: string; abilityId: string; name: string }[] = [
   { locus: 'legLen', allele: 'lg', abilityId: 'longLegs', name: 'long legs' },
   { locus: 'web', allele: 'wb', abilityId: 'swim', name: 'webbed feet' },
   { locus: 'grip', allele: 'gr', abilityId: 'climb', name: 'climbing grip' },
   { locus: 'dig', allele: 'dg', abilityId: 'dig', name: 'digging claws' },
   { locus: 'spring', allele: 'Jp', abilityId: 'jumper', name: 'springy legs' },
   { locus: 'habit', allele: 'sneaky', abilityId: 'sneaky', name: 'sneakiness' },
-  { locus: 'nerve', allele: 'skittish', abilityId: 'skittish', name: 'skittishness' },
 ];
+
+/** The farm genes a bird carries one copy of: it cannot use them, but its chicks might. */
+export function carriedGenes(g: Genotype) {
+  return CARRIER_GENES.filter((x) => copies(g, x.locus, x.allele) === 1);
+}

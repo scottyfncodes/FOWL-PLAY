@@ -17,6 +17,17 @@ interface Envelope {
   state: unknown;
 }
 
+/** Take retired upgrades out of a save and give back what every level of them cost. */
+function refundRetired(state: Record<string, unknown>, ids: string[]): Record<string, unknown> {
+  const upgrades = isObj(state.upgrades) ? { ...state.upgrades } : {};
+  let refund = 0;
+  for (const id of ids) {
+    refund += (RETIRED_UPGRADES[id] ?? []).slice(0, Math.max(0, num(upgrades[id], 0))).reduce((n, cost) => n + cost, 0);
+    delete upgrades[id];
+  }
+  return { ...state, upgrades, corn: refund ? num(state.corn, 0) + refund : state.corn };
+}
+
 /**
  * Migrations run in order from the save's version up to SAVE_VERSION.
  * Each entry migrates from index+1 to index+2 (i.e. MIGRATIONS[0] is v1→v2).
@@ -35,24 +46,22 @@ export const MIGRATIONS: ((state: Record<string, unknown>) => Record<string, unk
     const farm = isObj(state.farm) ? state.farm : {};
     return { ...state, farm: { ...farm, nextNo: Math.max(no, num(farm.nextNo, 1)) } };
   },
-  // v2 → v3: breeding costs feed and eggs wait for an outing. Eggs already in the
-  // incubator stay ready, each solved problem keeps its route as its first stamp,
-  // and the retired coop decorations are refunded.
+  // v2 → v3: breeding costs feed, each solved problem keeps its route as its first
+  // stamp, and the retired coop decorations are refunded.
   (state) => {
-    let refund = 0;
-    const upgrades = isObj(state.upgrades) ? { ...state.upgrades } : {};
-    for (const [id, cost] of Object.entries(RETIRED_UPGRADES)) {
-      if (num(upgrades[id], 0) > 0) refund += cost;
-      delete upgrades[id];
-    }
-    const corn = refund ? num(state.corn, 0) + refund : state.corn;
-    const eggs = Array.isArray(state.eggs) ? state.eggs.map((e) => (isObj(e) ? { ...e, ready: true } : e)) : [];
     const farm = isObj(state.farm) ? { ...state.farm } : {};
     const missions = isObj(farm.missions) ? { ...farm.missions } : {};
     for (const [id, m] of Object.entries(missions)) {
       if (isObj(m)) missions[id] = { ...m, routes: m.solvedAt && typeof m.method === 'string' ? [m.method] : [], allRoutesAt: null };
     }
-    return { ...state, corn, upgrades, eggs, farm: { ...farm, missions }, jobs: freshJobs(), pin: null };
+    return { ...refundRetired(state, ['bunting', 'nameplates']), farm: { ...farm, missions }, jobs: freshJobs(), pin: null };
+  },
+  // v3 → v4: eggs no longer wait for warmth and a breeding lays a clutch, so an egg holds a list
+  // of chicks (old eggs hold one). The incubator trays that nobody needs any more are refunded,
+  // and the old pin goes: the course says what is next.
+  (state) => {
+    const eggs = Array.isArray(state.eggs) ? state.eggs.map((e) => (isObj(e) ? { ...e, chicks: e.child ? [e.child] : [] } : e)) : [];
+    return { ...refundRetired(state, ['incubator']), eggs, pin: null };
   },
 ];
 
@@ -69,13 +78,13 @@ export function migrate(raw: Record<string, unknown>, fromVersion: number): Reco
 
 function sanitizeEgg(input: unknown, known: Set<string>): Egg | null {
   if (!isObj(input)) return null;
-  const child = sanitizeChicken(input.child);
-  if (!child || typeof input.id !== 'string') return null;
-  const parents = Array.isArray(input.parents) && input.parents.length === 2 ? (input.parents.map(String) as [string, string]) : child.parents;
+  // Never duplicate a chicken that already hatched.
+  const chicks = (Array.isArray(input.chicks) ? input.chicks.slice(0, 6) : []).map(sanitizeChicken).filter((c): c is Chicken => !!c && !known.has(c.id));
+  if (!chicks.length || typeof input.id !== 'string') return null;
+  const parents = Array.isArray(input.parents) && input.parents.length === 2 ? (input.parents.map(String) as [string, string]) : chicks[0]!.parents;
   if (!parents) return null;
   const parentNames = Array.isArray(input.parentNames) && input.parentNames.length === 2 ? (input.parentNames.map(String) as [string, string]) : (['?', '?'] as [string, string]);
-  if (known.has(child.id)) return null; // never duplicate a chicken that already hatched
-  return { id: input.id, parents, parentNames, seed: num(input.seed, 0), createdAt: num(input.createdAt, Date.now()), child, ready: input.ready !== false };
+  return { id: input.id, parents, parentNames, seed: num(input.seed, 0), createdAt: num(input.createdAt, Date.now()), chicks };
 }
 
 function sanitizeOffer(input: unknown): HatcheryOffer | null {
@@ -202,7 +211,7 @@ export function sanitizeState(input: unknown, fresh: () => GameState): GameState
     for (const e of input.eggs) {
       const s = sanitizeEgg(e, seen);
       if (s) {
-        seen.add(s.child.id);
+        for (const c of s.chicks) seen.add(c.id);
         eggs.push(s);
       }
     }

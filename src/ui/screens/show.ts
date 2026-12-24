@@ -1,5 +1,5 @@
 import { h } from '../dom';
-import { chickenArt, chickenCard, openModal, toast } from '../components';
+import { backLink, chickenArt, chickenCard, openModal, toast } from '../components';
 import { viewOf } from '../../chickens/chicken';
 import { RIBBON_LABEL, SHOW_BY_ID, SHOW_CATEGORIES } from '../../data/shows';
 import { chickenById, coopChickens, enterShow, ownsTheme, selectTheme } from '../../state/game';
@@ -17,6 +17,7 @@ export function renderShow(ctx: Ctx): HTMLElement {
   return h(
     'div',
     null,
+    backLink(ctx, 'coop', 'The flock'),
     h('div', { class: 'screen-title' }, h('h1', null, 'The Chicken Show'), h('span', { class: 'meta' }, `${Object.values(s.ribbons).filter((r) => r.ribbon !== 'none').length} ribbons`)),
     h('p', { class: 'lede' }, 'Nine very silly categories and one stopwatch, one very serious judge. Enter any chicken; beat your own best to earn corn. Ribbons win notebook styles.'),
     ...SHOW_CATEGORIES.map((cat) => {
@@ -51,7 +52,7 @@ function pickEntrant(ctx: Ctx, categoryId: string) {
     h(
       'div',
       null,
-      h('p', { class: 'lede' }, categoryId === 'agility' ? `${cat.blurb} Run Job Board courses to get a chicken some times; three runs beating par win gold.` : `${cat.blurb} Who are you entering?`),
+      h('p', { class: 'lede' }, categoryId === 'agility' ? `${cat.blurb} Run odd jobs to get a chicken some times; three runs beating par win gold.` : `${cat.blurb} Who are you entering?`),
       list.length === 0 ? h('div', { class: 'empty' }, 'Nobody in the coop to enter.') : null,
       h(
         'div',

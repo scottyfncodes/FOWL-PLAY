@@ -130,11 +130,11 @@ function detailBody(ctx: Ctx, chicken: Chicken, close: () => void): HTMLElement 
     h('p', { class: 'small', style: { marginTop: '10px' } }, parentLine),
     h('p', { class: 'small muted' }, ancestryText),
     chicken.mutations.length > 0 ? h('p', { class: 'mutation-note' }, `Spontaneous mutation at conception: ${chicken.mutations.map((m) => LOCUS_BY_ID[m]?.name.toLowerCase() ?? m).join(', ')}`) : null,
-    h('div', { class: 'section-h' }, 'On the farm'),
+    h('div', { class: 'section-h' }, 'What it can do'),
     abilityBadgeRow(abilities, { big: true, onClick: (def) => showAbilityInfo(def), empty: 'No special abilities. Every chicken can walk, jump a little, peck and hide.' }),
-    carriers ? h('div', { style: { marginTop: '8px' } }, h('span', { class: 'label' }, 'Proven hidden genes'), carriers) : h('p', { class: 'small muted', style: { marginTop: '6px' } }, 'Hidden genes: ???. Breed it and see what the chicks show.'),
-    solvedHere.length ? h('p', { class: 'small', style: { marginTop: '6px' } }, `${solvedHere.map((m) => `MISSION COMPLETE: ${m.done}`).join(' ')}`) : null,
-    inCoop ? h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: 'btn primary', onclick: () => { close(); ctx.playAs(chicken.id); } }, 'Take to the farm')) : null,
+    carriers ? h('div', { class: 'carries' }, carriers, h('p', { class: 'small muted' }, 'No use to this one, but its chicks can have it if the other parent brings it too.')) : null,
+    solvedHere.length ? h('p', { class: 'small', style: { marginTop: '6px' } }, `Cleared: ${solvedHere.map((m) => m.name).join(', ')}.`) : null,
+    inCoop ? h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: 'btn primary', onclick: () => { close(); ctx.playAs(chicken.id); } }, 'Take it out')) : null,
     h('div', { class: 'detail-egg', style: { marginTop: '10px' } }, eggArt(view), h('div', { class: 'small' }, `Lays ${p.eggSize} ${EGG_WORDS[p.eggColor] ?? p.eggColor}${p.eggSpeckled ? ', speckled' : ''} eggs, ${LAY_WORDS[p.laying]}.`)),
     ...CATEGORY_ORDER.filter((c) => grouped.has(c)).map((c) =>
       h('div', { class: 'trait-group' }, h('span', { class: 'label' }, CATEGORY_LABEL[c]), h('div', { class: 'chips' }, grouped.get(c)!.map((t) => traitChip(t, { onClick: () => showTraitInfo(t) })))),
@@ -166,7 +166,7 @@ export function enterShowPicker(ctx: Ctx, chicken: Chicken) {
       null,
       h('p', { class: 'lede' }, `Which category should ${chicken.name} enter?`),
       SHOW_CATEGORIES.map((cat) =>
-        h('button', { class: 'show-cat', onclick: () => { close(); ctx.ui.hatcheryTab = 'show'; ctx.navigate('hatchery'); import('./screens/show').then((m) => m.judge(ctx, cat.id, chicken.id)); } }, h('div', null, h('div', { class: 't' }, cat.name), h('div', { class: 'd' }, cat.blurb))),
+        h('button', { class: 'show-cat', onclick: () => { close(); ctx.navigate('show'); import('./screens/show').then((m) => m.judge(ctx, cat.id, chicken.id)); } }, h('div', null, h('div', { class: 't' }, cat.name), h('div', { class: 'd' }, cat.blurb))),
       ),
     ),
   );

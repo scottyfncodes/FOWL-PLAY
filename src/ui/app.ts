@@ -6,6 +6,11 @@ import { renderBreed } from './screens/breed';
 import { renderHatchery } from './screens/hatchery';
 import { renderFowldex } from './screens/almanac';
 import { renderFarm, openOutingPicker } from './screens/farm';
+import { renderJobs } from './screens/jobs';
+import { renderShow } from './screens/show';
+import { currentMission } from '../state/farm';
+import { setPin } from '../state/jobs';
+import { MISSION_BY_ID } from '../farm/missions';
 import { showChickenDetail } from './chickenDetail';
 import { openHatchOverlay } from './hatch';
 import { renderWelcome } from './welcome';
@@ -23,27 +28,26 @@ import type { Chicken } from '../chickens/chicken';
 import { openOuting, type OutingPlan } from '../farm/play';
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'farm', label: 'Farm' },
-  { id: 'coop', label: 'Coop' },
+  { id: 'farm', label: 'Course' },
   { id: 'breed', label: 'Breed' },
-  { id: 'fowldex', label: 'Fowldex' },
-  { id: 'hatchery', label: 'Hatchery' },
+  { id: 'coop', label: 'Flock' },
 ];
+/** Pages without a tab of their own, and the tab they belong to. */
+const UNDER: Partial<Record<Tab, Tab>> = { jobs: 'farm', hatchery: 'breed', fowldex: 'coop', show: 'coop' };
+const isPage = (id: string): id is Tab => TABS.some((t) => t.id === id) || id in UNDER;
 
 const ICON = (paths: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-// Hand-drawn tab icons: a wheat stalk, the coop, a Punnett square, the field guide and an egg.
-const TAB_ICONS: Record<Tab, string> = {
-  farm: ICON('<path d="M12 21V8"/><path d="M12 8c-2-1-3-3-3-5 2 1 3 3 3 5zM12 8c2-1 3-3 3-5-2 1-3 3-3 5z"/><path d="M12 13c-2.2-.6-3.6-2.2-4-4.4 2.2.6 3.6 2.2 4 4.4zM12 13c2.2-.6 3.6-2.2 4-4.4-2.2.6-3.6 2.2-4 4.4z"/><path d="M12 18c-2.2-.6-3.6-2.2-4-4.4 2.2.6 3.6 2.2 4 4.4zM12 18c2.2-.6 3.6-2.2 4-4.4-2.2.6-3.6 2.2-4 4.4z"/>'),
+// Hand-drawn tab icons: a flag on the course, an egg and the coop.
+const TAB_ICONS: Partial<Record<Tab, string>> = {
+  farm: ICON('<path d="M6.5 21V3.5"/><path d="M6.5 4.5c3-1.6 5.4 1.4 11 0-1.4 2.4-1.4 4.8 0 7.4-5.6 1.4-8-1.6-11 0"/><path d="M3 21h15"/>'),
   coop: ICON('<path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-4a2 2 0 0 1 4 0v4"/><path d="M8 20v2M16 20v2"/>'),
-  breed: ICON('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/>'),
-  fowldex: ICON('<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5C7 18 10 18.5 12 20c2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>'),
-  hatchery: ICON('<path d="M12 3c3.6 0 6.5 5.2 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8.2 8.4 3 12 3z"/>'),
+  breed: ICON('<path d="M12 3c3.6 0 6.5 5.2 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8.2 8.4 3 12 3z"/>'),
 };
 const SETTINGS_ICON = ICON('<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2" fill="var(--card)"/><circle cx="15" cy="17" r="2.2" fill="var(--card)"/>');
 
 
 export class App implements Ctx {
-  ui: UiState = { tab: 'farm', parentA: null, parentB: null, coopSort: 'newest', showMeadow: false, almanacTab: 'flock', hatcheryTab: 'hatchery', highlightId: null, outingChickenId: null, area: 'farm' };
+  ui: UiState = { tab: 'farm', parentA: null, parentB: null, coopSort: 'newest', showMeadow: false, almanacTab: 'flock', waysOpen: false, stop: null, highlightId: null };
   private root: HTMLElement;
   private main: HTMLElement;
   private cornEl: HTMLElement;
@@ -56,8 +60,8 @@ export class App implements Ctx {
     this.lastCorn = store.state.corn;
     setSoundEnabled(store.state.settings.sound);
     applyTheme(store.state.theme);
-    const hashTab = location.hash.replace('#', '') as Tab;
-    if (TABS.some((t) => t.id === hashTab)) this.ui.tab = hashTab;
+    const hash = location.hash.replace('#', '');
+    if (isPage(hash)) this.ui.tab = hash;
     this.cornEl = h('div', { class: 'corn-pill', title: 'Corn' }, markCorn(), h('span', null, String(store.state.corn)));
     this.main = h('main', { class: 'screen' });
     this.navEl = h('nav', { class: 'nav', 'aria-label': 'Main' });
@@ -68,8 +72,8 @@ export class App implements Ctx {
     );
     store.subscribe(() => this.rerender());
     window.addEventListener('hashchange', () => {
-      const t = location.hash.replace('#', '') as Tab;
-      if (TABS.some((x) => x.id === t) && t !== this.ui.tab) { this.ui.tab = t; this.rerender(); }
+      const t = location.hash.replace('#', '');
+      if (isPage(t) && t !== this.ui.tab) { this.ui.tab = t; this.rerender(); }
     });
     if (store.loadNote) setTimeout(() => toast(store.loadNote!), 400);
     this.rerender();
@@ -90,6 +94,7 @@ export class App implements Ctx {
   navigate(tab: Tab) {
     this.scrollMemory[this.ui.tab] = window.scrollY;
     this.ui.tab = tab;
+    this.ui.waysOpen = false;
     closeAllModals();
     history.replaceState(null, '', `#${tab}`);
     this.rerender();
@@ -105,18 +110,21 @@ export class App implements Ctx {
         case 'breed': screen = renderBreed(this); break;
         case 'hatchery': screen = renderHatchery(this); break;
         case 'fowldex': screen = renderFowldex(this); break;
+        case 'jobs': screen = renderJobs(this); break;
+        case 'show': screen = renderShow(this); break;
         case 'coop': screen = renderCoop(this); break;
         default: screen = renderFarm(this);
       }
     } catch (err) {
       console.error(err);
-      screen = h('div', { class: 'empty' }, 'Something went wrong drawing this screen. ', h('button', { class: 'btn sm', onclick: () => this.navigate('coop') }, 'Back to the coop'));
+      screen = h('div', { class: 'empty' }, 'Something went wrong drawing this screen. ', h('button', { class: 'btn sm', onclick: () => this.navigate('coop') }, 'To the flock'));
     }
     this.main.replaceChildren(screen);
     requestAnimationFrame(() => window.scrollTo({ top: y }));
+    const here = UNDER[this.ui.tab] ?? this.ui.tab;
     this.navEl.replaceChildren(
       ...TABS.map((t) =>
-        h('button', { class: t.id === this.ui.tab ? 'active' : '', 'aria-current': t.id === this.ui.tab ? 'page' : undefined, onclick: () => { sfx.tap(); this.navigate(t.id); } }, h('span', { class: 'ico', 'aria-hidden': 'true', html: TAB_ICONS[t.id] }), t.label, t.id === 'breed' && s.eggs.some((e) => e.ready) ? h('span', { class: 'badge' }, String(s.eggs.filter((e) => e.ready).length)) : null),
+        h('button', { class: t.id === here ? 'active' : '', 'aria-current': t.id === here ? 'page' : undefined, onclick: () => { sfx.tap(); this.navigate(t.id); } }, h('span', { class: 'ico', 'aria-hidden': 'true', html: TAB_ICONS[t.id] }), t.label, t.id === 'breed' && s.eggs.length ? h('span', { class: 'badge', 'aria-label': `${s.eggs.length} to hatch` }, String(s.eggs.length)) : null),
       ),
     );
     const cornSpan = this.cornEl.lastElementChild as HTMLElement;
@@ -138,19 +146,25 @@ export class App implements Ctx {
   }
 
   breedWith(chickenId: string) {
-    if (this.ui.parentA && this.ui.parentA !== chickenId && this.ui.parentB !== chickenId) this.ui.parentB = chickenId;
-    else if (this.ui.parentA === chickenId) {
-      // already parent A; nothing to do
-    } else {
-      this.ui.parentA = chickenId;
-    }
-    if (this.ui.parentA === this.ui.parentB) this.ui.parentB = null;
+    this.ui.parentA = chickenId;
+    this.ui.parentB = null;
+    this.navigate('breed');
+  }
+
+  aimAt(missionId: string, combo?: string[]) {
+    const def = MISSION_BY_ID[missionId];
+    if (!def) return;
+    this.ui.parentA = this.ui.parentB = null;
+    this.store.commit((s) => setPin(s, { kind: 'mission', id: def.id, name: def.name, needs: combo ? [combo] : undefined }));
     this.navigate('breed');
   }
 
   playAs(chickenIds: string | string[], plan?: OutingPlan) {
     closeAllModals();
-    openOuting(this, Array.isArray(chickenIds) ? chickenIds : [chickenIds], plan ?? { kind: 'explore', area: this.ui.area });
+    const next = currentMission(this.state);
+    const to = plan ?? (next ? ({ kind: 'explore', to: next.id } as const) : null);
+    if (!to) return this.navigate('farm');
+    openOuting(this, Array.isArray(chickenIds) ? chickenIds : [chickenIds], to);
   }
 
   chooseOuting(plan?: OutingPlan) {

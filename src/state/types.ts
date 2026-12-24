@@ -8,10 +8,12 @@ export interface Egg {
   parentNames: [string, string];
   seed: number;
   createdAt: number;
-  /** The chick is decided at breeding time; hatching only reveals it. */
-  child: Chicken;
-  /** Kept warm through an outing or a job: ready to hatch. */
-  ready: boolean;
+  /**
+   * The chicks, decided at breeding time; hatching only reveals them. A
+   * breeding lays a clutch of CLUTCH_SIZE and the flock keeps one; an egg
+   * found on the farm holds a single chick.
+   */
+  chicks: Chicken[];
 }
 
 export interface HatcheryOffer {
@@ -49,7 +51,7 @@ export interface BreedingRecord {
   seed: number;
 }
 
-export type DiscoveryEventKind = 'trait' | 'breed' | 'resemblance' | 'milestone' | 'ribbon' | 'mutation' | 'mission' | 'ability' | 'carrier' | 'job' | 'routes';
+export type DiscoveryEventKind = 'trait' | 'breed' | 'resemblance' | 'milestone' | 'ribbon' | 'mutation' | 'mission' | 'ability' | 'job' | 'routes';
 
 export interface DiscoveryEvent {
   kind: DiscoveryEventKind;
@@ -144,10 +146,11 @@ export interface JobsState {
   done: number;
 }
 
+/** What the breeding page is aiming at, when the player has chosen: an obstacle, or a job off the board. */
 export interface Pin {
   kind: 'mission' | 'job';
   id: string;
-  /** What the pinned job needs, so the breeding pen can help without regenerating it. */
+  /** The combinations wanted: the one picked for an obstacle, or every way a job can be run. */
   needs?: string[][];
   name: string;
 }
@@ -177,7 +180,7 @@ export interface GameState {
   pin: Pin | null;
 }
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function freshJobs(): JobsState {
   return { results: {}, daily: {}, runs: {}, done: 0 };
