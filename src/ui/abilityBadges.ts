@@ -2,7 +2,7 @@ import { h, type Child } from './dom';
 import { ABILITY_BY_ID, abilityBadges, type Abilities, type AbilityDef } from '../genetics/abilities';
 import { openModal } from './components';
 import type { Chicken } from '../chickens/chicken';
-import { CARRIER_GENES } from '../genetics/abilities';
+import { carriedGenes } from '../genetics/abilities';
 
 /** Small word badges for what a chicken can do. Levels shown as a number. */
 export function abilityBadgeRow(a: Abilities, opts: { max?: number; big?: boolean; onClick?: (def: AbilityDef) => void; empty?: Child } = {}): HTMLElement {
@@ -38,16 +38,9 @@ export function showAbilityInfo(def: AbilityDef, discovered = true) {
   );
 }
 
-/** Genes a chicken is proven to carry (by its chicks), as chips. */
+/** Genes a chicken carries one copy of: no use to it, but its chicks might have them. */
 export function carrierChips(chicken: Chicken): HTMLElement | null {
-  if (chicken.knownGenes.length === 0) return null;
-  return h(
-    'div',
-    { class: 'chips' },
-    chicken.knownGenes.map((id) => {
-      const def = ABILITY_BY_ID[id];
-      const gene = CARRIER_GENES.find((g) => g.abilityId === id);
-      return h('span', { class: 'chip carrier', title: `Proven to carry ${gene?.name ?? id}` }, `carries ${gene?.name ?? def?.name ?? id}`);
-    }),
-  );
+  const genes = carriedGenes(chicken.genotype);
+  if (genes.length === 0) return null;
+  return h('div', { class: 'chips' }, genes.map((g) => h('span', { class: 'chip carrier' }, `carries ${ABILITY_BY_ID[g.abilityId]?.short ?? g.name}`)));
 }

@@ -2,7 +2,7 @@
 
 **Breed the chicken. Become the chicken. Solve the problem.**
 
-A problem appears on the farm. You work out what kind of chicken could solve it. You breed that chicken, hatch it, and then you actually play as it, using its body to get the job done.
+The mill has stopped, so there is no more feed. Twelve obstacles stand between the coop and the mill. Breed a chicken that can get past the next one, then play as it and do it yourself.
 
 **Play it:** https://scottyfncodes.github.io/FOWL-PLAY/
 
@@ -10,27 +10,25 @@ Add it to your iPhone Home Screen from Safari's share sheet: it runs as a standa
 
 ## The loop
 
-1. Take a chicken out onto **the Farm** (a side-on playground: coop yard, hedge and gate, garden, pond, barn, fox field, farmhouse).
-2. Walk into a problem. A bolted gate. A pond. A barn door. A fox. A doorbell.
-3. Poke at it. The chicken thinks out loud about what it can't do ("Too big for the gap. Something tiny could squeeze through.") and the clue goes on the problem board.
-4. Back in the **Coop**, breed towards that chicken. The breeding pen shows honest odds and costs feed. When no pair can hatch what a problem wants in one go, it names the pair to start with, or the gene nobody in the coop has and the Hatchery could bring; the egg hatches once you have been out again, and the hatch reveals what the chick can do and which hidden genes its parents must have been carrying.
-5. Pick the chick, head out, and do it yourself: squeeze, climb, dig, glide, swim, shove, peck, outrun, hide.
-6. Every problem opens something for the whole flock, so the next problem is always a walk away. Past the farm, **the Woods** ask for two talents at once, and some problems take two chickens: up to three go out together and you swap between them.
-7. The last problem is the mill. When its wheel turns, the stud book opens at **the last page**: who got past each problem and how, and the flock in figures. It stays on the farm board, and every other way in is still there to find.
+Three tabs, one for each step.
 
-Every problem has several kinds of chicken that solve it, and finding every way in pays a bonus. The garden gate alone yields to a tiny chicken, a springy one, a glider, a digger, a climber, or long legs that reach the latch.
+1. **Course.** The next obstacle, what is in the way, and every kind of chicken that gets past it. All twelve are listed underneath, with what each one takes.
+2. **Breed.** Aimed at that obstacle. It picks the best pair you have, says what each parent has or carries, and gives the chance as one number. A clutch is three eggs: open them and keep one chick. When no pair can do it in one go it names the pair that gets closer, or the Hatchery bird that brings what is missing.
+3. **Send it.** Play as the chick: squeeze, climb, dig, glide, swim, shove, peck, outrun, hide. Every obstacle cleared opens the way to the next.
 
-Feed comes from the **Job Board**: three short generated courses a day, paid per star, plus a **Daily Job** that is the same course for every player, with one scored run and a shareable result.
+Later obstacles ask for two talents in one bird, and some take two chickens: up to three go out together and you swap between them. When the mill wheel turns, the stud book opens at **the last page**: who got past each obstacle and how. Every other way past is still there to find, and finding all of them pays a bonus.
 
-The first outing coaches the three controls (walk, jump, peck) one at a time, and **How to play** (on the farm board for new players, and in Settings) covers the loop and every control.
+Corn pays for breeding. When it runs low, **Odd jobs** (on the Course page) are short generated courses paid per star, plus a **Daily Job** that is the same for every player, with one scored run and a shareable result.
+
+The first outing coaches the three controls (walk, jump, peck) one at a time, and **How to play** (on the Course page for new players, and in Settings) covers the loop and every control.
 
 ## What's in the box
 
 - **A genetics engine** with ~60 loci: Mendelian inheritance with dominant, recessive, blended, additive and epistatic behaviour, plus rare mutations. Locus names are borrowed from real poultry genetics for flavour; the rules are a toy.
-- **Farm abilities derived from the body**, not from a stat sheet: size, strength, pace, jump, reach, glide, swim, beak, grip, dig, crow, nerve and habit. Most are combinations. Big wings don't glide on a heavy body; webbed feet don't swim under fluff; digging claws don't work in feathered boots. Learning those rules is the game, and they are written up as *field notes* when you fail at them.
-- **Hidden genes** that a chicken can carry without showing. When a chick expresses one, both parents are marked as proven carriers in the Fowldex.
-- **71 real chicken breeds**, each with a game genotype and farm genes. Starters and the welcome picks quietly carry the genes the first problem needs.
-- **The Fowldex**: numbered entries for every chicken you have owned (abilities, hidden genes, parents, missions solved), an ability catalogue with silhouettes for undiscovered ones, field notes, breeds, traits and milestones.
+- **Farm abilities derived from the body**, not from a stat sheet: size, strength, pace, jump, reach, glide, swim, beak, grip, dig, crow, nerve and habit. Most are combinations. Big wings don't glide on a heavy body; webbed feet don't swim under fluff; digging claws don't work in feathered boots. Learning those rules is the game, and they are written up as *field notes* when you run into them.
+- **Carried genes**: a chicken can carry a talent without having it, and says so on its card. Pair two carriers and a chick can have it.
+- **71 real chicken breeds**, each with a game genotype and farm genes. Starters and the welcome picks quietly carry the genes the first obstacles need.
+- **The Fowldex**: numbered entries for every chicken you have owned (abilities, carried genes, parents, obstacles cleared), an ability catalogue with silhouettes for undiscovered ones, field notes, breeds, traits and milestones.
 - **Procedural chicken illustrations** drawn from the phenotype, reused as the playable sprite so the chicken you play is the chicken on the card.
 - A **Hatchery** for fresh genes, a **Chicken Show**, upgrades, ancestry trees, mystery eggs hidden on the farm, and a versioned save with backup and import/export.
 
@@ -48,7 +46,7 @@ Tools (the browser ones need the built site served with `npx vite preview --port
 
 - `tools/simulate.ts` plays a typical first hour headlessly with the real rules and prints the economy; give it a file path as the third argument to write the final save (`npx vite-node tools/simulate.ts 2 25 mid.json`).
 - `tools/screens.mjs` screenshots every screen at iPhone size from a save (`node tools/screens.mjs shots mid.json mid`).
-- `tools/farmtest.mjs` plays through the first mission at iPhone size taking screenshots; `tools/playtest.mjs` walks the breeding side.
+- `tools/farmtest.mjs` plays through the first obstacle and an odd job at iPhone size taking screenshots; `tools/playtest.mjs` walks the breeding side.
 - `tools/mutts.ts` renders random many-generation crosses to check the illustrator; `tools/gallery.ts` renders every breed; `tools/icons.mjs` regenerates the app icons from `public/icons/icon.svg`.
 
 ## Assets
@@ -70,8 +68,8 @@ src/
   farm/        the playable farm: level data, missions, DOM-free simulation, renderer, sprites, play screen
   state/       game rules, outing rules, store
   save/        storage, sanitising, migrations
-  ui/          screens (farm board, coop, breed, fowldex, hatchery), components, illustrator, hatch sequence
+  ui/          screens (course, breed, flock, odd jobs, hatchery, fowldex, show), components, illustrator, hatch sequence
   audio/       tiny synthesised sound effects
 ```
 
-The farm simulation (`src/farm/sim.ts`) is pure and fixed-step: the same chicken and the same inputs always produce the same outing, so every route through every problem is covered by headless tests.
+The farm simulation (`src/farm/sim.ts`) is pure and fixed-step: the same chicken and the same inputs always produce the same outing, so every way past every obstacle is covered by headless tests.

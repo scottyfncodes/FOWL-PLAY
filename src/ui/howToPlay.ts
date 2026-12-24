@@ -1,16 +1,21 @@
 import { h } from './dom';
 import { openModal } from './components';
-import { BREEDING_COST } from '../data/economy';
+import { BREEDING_COST, CLUTCH_SIZE } from '../data/economy';
 import { JOB_STAR_PAY } from '../farm/jobs';
 import { OUTING_PARTY_MAX } from '../state/farm';
 
 /** The loop, then the controls: the whole game on one ruled page. */
 const LOOP: [string, string][] = [
-  ['Head out', 'Take a chicken out on the farm and walk right until something is in the way. That is the problem.'],
-  ['Try things', 'Jump at it, peck it, go round it. When a chicken cannot do something it often says why. Those thoughts are clues to the kind of chicken that could.'],
-  ['Breed for it', `In the Breeding Pen, choose two parents. The preview shows the odds of every trait and talent their chick could have. Feed costs ${BREEDING_COST} corn, but the first pair is on the house. The egg hatches once you have been out on the farm or done a job.`],
-  ['Solve it', 'Take the chick out and get past. Most problems have more than one way through, and finding every way pays a bonus.'],
-  ['Earn feed', `Three short courses go up on the Job Board each day. You get a star for finishing, one for beating par and one for picking up all the corn, and every new star pays ${JOB_STAR_PAY} corn. The Daily Job is the same course for every player, with one scored run.`],
+  ['See what is in the way', 'The course runs from the coop to the mill. Each obstacle says what it is, what to do about it, and which talents get past.'],
+  ['Breed for it', `The Breed page puts your best pair together and tells you the odds. A clutch is ${CLUTCH_SIZE} eggs: hatch them all, keep the best one. It costs ${BREEDING_COST} corn; the first is free.`],
+  ['Send the chicken', 'Take it out and get past. Signs along the way show what each route needs, and light up green when the chicken you are steering has it.'],
+];
+
+/** The three words on a chicken, and what they mean for its chicks. */
+const WORDS: [string, string][] = [
+  ['Has it', 'A green tag. The chicken can do it, and so can some of its chicks.'],
+  ['Carries it', 'A dotted stamp. The chicken cannot do it, but pair it with another that has or carries the same and a chick can.'],
+  ['Short of corn?', `Odd jobs are three short courses a day. Every new star pays ${JOB_STAR_PAY} corn.`],
 ];
 
 const CONTROLS: [string, string, string][] = [
@@ -28,6 +33,7 @@ export function openHowToPlay() {
       'div',
       { class: 'how' },
       h('ol', { class: 'how-loop' }, LOOP.map(([t, d]) => h('li', null, h('b', null, t), h('p', null, d)))),
+      h('dl', { class: 'how-words' }, WORDS.map(([t, d]) => h('div', null, h('dt', null, t), h('dd', null, d)))),
       h('div', { class: 'section-h' }, 'Controls'),
       h(
         'table',

@@ -81,6 +81,12 @@ export interface FlockDraw {
   state: ChickenDrawState;
 }
 
+/** What is written up at the obstacle in hand (see signs.ts), as drawn. */
+export interface Notices {
+  tags: { x: number; y: number; text: string; on: boolean }[];
+  goals: { x: number; y: number }[];
+}
+
 /**
  * `bottomInset` is how many screen px at the bottom are covered by touch controls.
  * In portrait the ground is kept just above them, so the controls sit on the dirt
@@ -125,6 +131,7 @@ export class FarmRenderer {
   private dpr = 1;
   private particles: Particle[] = [];
   private time = 0;
+  notices: Notices = { tags: [], goals: [] };
 
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -256,6 +263,8 @@ export class FarmRenderer {
     for (const e of world.entities) if (e.kind === 'bush' && visible(e)) this.drawBush(e);
     for (const e of world.entities) if (e.kind === 'fox') this.drawFox(e, world);
 
+    this.drawNotices();
+
     // The chickens waiting about first, then the one in control on top of them.
     const party = world.members.length > 1;
     world.members.forEach((m, i) => {
@@ -271,6 +280,44 @@ export class FarmRenderer {
     }
     this.drawParticles();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /** Tags beside the ways past an obstacle, lit when the chicken in control can take them, and a marker over the goal. */
+  private drawNotices() {
+    const ctx = this.ctx;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = "bold 9px 'Courier Prime', monospace";
+    for (const t of this.notices.tags) {
+      const w = ctx.measureText(t.text).width + 10;
+      const x = t.x - w / 2;
+      const y = t.y - 7;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, 14, 2);
+      ctx.fillStyle = t.on ? '#566d3a' : 'rgba(251, 246, 233, 0.94)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.setLineDash(t.on ? [] : [3, 2]);
+      ctx.strokeStyle = t.on ? '#3a4b26' : 'rgba(43, 33, 24, 0.55)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = t.on ? '#fbf6e9' : '#54432f';
+      ctx.fillText(t.text, t.x, t.y + 1);
+    }
+    for (const g of this.notices.goals) {
+      const y = g.y - 8 + Math.sin(this.time * 4) * 3;
+      ctx.beginPath();
+      ctx.moveTo(g.x - 7, y - 9);
+      ctx.lineTo(g.x + 7, y - 9);
+      ctx.lineTo(g.x, y);
+      ctx.closePath();
+      ctx.fillStyle = '#b4472f';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#fbf6e9';
+      ctx.stroke();
+    }
+    ctx.textBaseline = 'alphabetic';
   }
 
   // -------------------------------------------------------------------------
@@ -1224,9 +1271,17 @@ export class FarmRenderer {
         ctx.fillText('BARN', p.x + w / 2, 174);
         // grain chute on the back wall
         const chute = world.flags.has('chute');
+        // A handful of grain when the chute opens. It only runs properly once the mill is turning.
+        const running = chute && world.flags.has('race');
         this.box(p.x + w - 160, 260, 60, 120, PAL.woodDark, true, 3);
-        this.box(p.x + w - 150, 370, 40, 18, chute ? PAL.corn : PAL.wood, true, 2);
-        if (chute) {
+        this.box(p.x + w - 150, 370, 40, 18, running ? PAL.corn : PAL.wood, true, 2);
+        if (chute && !running) {
+          ctx.fillStyle = PAL.corn;
+          ctx.beginPath();
+          ctx.ellipse(p.x + w - 130, GROUND_Y, 26, 9, 0, Math.PI, 0);
+          ctx.fill();
+        }
+        if (running) {
           ctx.fillStyle = PAL.corn;
           ctx.beginPath();
           ctx.moveTo(p.x + w - 150, 388);

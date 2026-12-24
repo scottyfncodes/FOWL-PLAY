@@ -1,25 +1,15 @@
 import { h } from '../dom';
-import { chickenArt, confirmModal, toast, traitChip, notableTraits } from '../components';
+import { backLink, chickenArt, confirmModal, toast } from '../components';
 import { viewOf } from '../../chickens/chicken';
 import { BREED_BY_ID } from '../../data/breeds';
-import { HATCHERY_FREE_REFRESH_EVERY, HATCHERY_REFRESH_COST, UPGRADES } from '../../data/economy';
-import { buyOffer, buyUpgrade, refreshHatchery, upgradeCost, upgradeLevel, coopIsFull } from '../../state/game';
-import { carrierChips } from '../abilityBadges';
+import { HATCHERY_FREE_REFRESH_EVERY, HATCHERY_REFRESH_COST } from '../../data/economy';
+import { buyOffer, refreshHatchery, coopIsFull } from '../../state/game';
+import { abilitiesOf } from '../../genetics/abilities';
+import { abilityBadgeRow, carrierChips } from '../abilityBadges';
 import type { Ctx } from '../ctx';
 import { sfx } from '../../audio/sfx';
-import { renderShow } from './show';
 
 export function renderHatchery(ctx: Ctx): HTMLElement {
-  const tabs = h(
-    'div',
-    { class: 'subtabs', role: 'tablist' },
-    ...(['hatchery', 'show'] as const).map((t) => h('button', { class: ctx.ui.hatcheryTab === t ? 'active' : '', role: 'tab', onclick: () => { sfx.tap(); ctx.ui.hatcheryTab = t; ctx.rerender(); } }, { hatchery: 'Hatchery', show: 'Chicken Show' }[t])),
-  );
-  if (ctx.ui.hatcheryTab === 'show') return h('div', null, tabs, renderShow(ctx));
-  return h('div', null, tabs, renderHatcheryBody(ctx));
-}
-
-function renderHatcheryBody(ctx: Ctx): HTMLElement {
   const s = ctx.state;
   const discovered = new Set(Object.keys(s.discoveredBreeds));
   const untilFree = HATCHERY_FREE_REFRESH_EVERY - s.hatchery.hatchesSinceRefresh;
@@ -36,12 +26,12 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
       h('button', { type: 'button', class: 'btn ghost', style: { padding: 0, minHeight: 0, width: '100%' }, onclick: () => showOffer() }, chickenArt(v)),
       h('div', { class: 'name' }, offer.chicken.name),
       h('div', { class: 'sub' }, b?.name ?? 'Mystery'),
-      h('div', { class: 'tags' }, notableTraits(v, 3).map((t) => traitChip(t))),
-      offer.chicken.knownGenes.length ? carrierChips(offer.chicken) : null,
-      h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: `btn sm ${canAfford ? 'primary' : ''}`, disabled: !canAfford, onclick: () => adopt() }, `Adopt · ${offer.price} corn`)),
+      abilityBadgeRow(abilitiesOf(v.phenotype), { max: 4 }),
+      carrierChips(offer.chicken),
+      h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: `btn sm ${canAfford ? 'primary' : ''}`, disabled: !canAfford, onclick: () => adopt() }, `Buy · ${offer.price} corn`)),
     );
     function showOffer() {
-      confirmModal(`${offer.chicken.name} the ${b?.name ?? ''}`, h('span', null, b?.description ?? '', h('br'), h('br'), h('b', null, 'Eggs: '), b?.eggs ?? '', h('br'), h('b', null, 'Origin: '), b?.origin ?? ''), `Adopt for ${offer.price} corn`, adopt);
+      confirmModal(`${offer.chicken.name} the ${b?.name ?? ''}`, h('span', null, b?.description ?? '', h('br'), h('br'), h('b', null, 'Eggs: '), b?.eggs ?? '', h('br'), h('b', null, 'Origin: '), b?.origin ?? ''), `Buy for ${offer.price} corn`, adopt);
     }
     function adopt() {
       const r = ctx.store.commit((st) => buyOffer(st, offer.id));
@@ -51,39 +41,23 @@ function renderHatcheryBody(ctx: Ctx): HTMLElement {
         return;
       }
       sfx.hatch();
-      toast(`${r.result.chicken.name} has joined the coop!`);
+      toast(`${r.result.chicken.name} has joined the flock.`);
       ctx.announce(r.result.report, r.result.chicken);
     }
-  });
-
-  const upgrades = UPGRADES.map((u) => {
-    const cost = upgradeCost(s, u.id);
-    const level = upgradeLevel(s, u.id);
-    const maxed = cost === null;
-    return h(
-      'div',
-      { class: 'upgrade' },
-      h('div', null, h('div', { class: 't' }, u.name, level > 0 && u.costs.length > 1 ? h('span', { class: 'muted small' }, ` · level ${level}`) : level > 0 ? h('span', { class: 'muted small' }, ' · owned') : null), h('div', { class: 'd' }, u.description)),
-      h('button', { class: `btn sm buy ${!maxed && s.corn >= cost ? 'primary' : ''}`, disabled: maxed || s.corn < cost, onclick: () => {
-        const r = ctx.store.commit((st) => buyUpgrade(st, u.id));
-        if (r.ok) { sfx.corn(); toast(`${u.name} purchased.`); } else { toast(r.reason); sfx.nope(); }
-      } }, maxed ? 'Maxed' : `${cost} corn`),
-    );
   });
 
   return h(
     'div',
     null,
+    backLink(ctx, 'breed', 'Breed'),
     h('div', { class: 'screen-title' }, h('h1', null, 'The Hatchery')),
-    h('p', { class: 'lede' }, 'New breeds arrive here. Some carry a hidden farm gene, listed on the card: it does nothing for them, but breed two carriers of the same gene and a chick can have it.'),
-    coopIsFull(s) ? h('div', { class: 'banner' }, h('span', { class: 'grow' }, 'The coop is full. Retire a chicken to the meadow, or extend the coop below.')) : null,
+    h('p', { class: 'lede' }, 'Birds with genes your flock may not have. What one carries is no use to it, but pair it with another that has or carries the same and a chick can have it.'),
+    coopIsFull(s) ? h('div', { class: 'banner' }, h('span', { class: 'grow' }, 'The coop is full. Retire a chicken to the meadow, or extend the coop.'), h('button', { class: 'btn sm', onclick: () => ctx.navigate('coop') }, 'To the flock')) : null,
     h('div', { class: 'grid' }, offers),
     h('div', { class: 'btn-row', style: { marginTop: '10px' } }, h('button', { class: 'btn', onclick: () => {
       const r = ctx.store.commit((st) => refreshHatchery(st, true));
       if (r.ok) { sfx.select(); } else { toast(r.reason); sfx.nope(); }
     } }, `Call for new arrivals · ${HATCHERY_REFRESH_COST} corn`)),
     h('p', { class: 'small muted', style: { textAlign: 'center', marginTop: '6px' } }, `Free new arrivals after ${untilFree} more hatch${untilFree === 1 ? '' : 'es'}.`),
-    h('div', { class: 'section-h' }, 'Improvements'),
-    ...upgrades,
   );
 }

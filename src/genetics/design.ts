@@ -123,3 +123,19 @@ export function meets(a: Abilities, need: string): boolean {
   if (m) return Number(rec[m[1]!] ?? 0) >= Number(m[2]);
   return !!rec[need];
 }
+
+const NEED_WORDS: Record<string, string> = {
+  tiny: 'Tiny', heavy: 'Heavy', swim: 'Swim', glide: 'Glide', climb: 'Climb', dig: 'Dig', wade: 'Long legs', longLegs: 'Long legs', sneaky: 'Sneaky',
+  jump: 'Jump', strength: 'Strong', speed: 'Fast', beak: 'Beak', brave: 'Brave', aggressive: 'Fierce', curious: 'Curious', crow: 'Crow',
+};
+
+/** How a need reads on a card: the same word, and the same number, as the badge on a chicken that meets it. */
+export function needLabel(need: string): string {
+  // The only weight a way asks for by number is "enough to press a plate": anything but a tiny chicken.
+  if (need === 'weight>=1') return 'Not tiny';
+  const m = /^(\w+)>=(\d+)$/.exec(need);
+  if (m) return `${NEED_WORDS[m[1]!] ?? m[1]} ${m[2]}`;
+  return NEED_WORDS[need] ?? need;
+}
+
+export const wayLabel = (way: string[]): string => way.map(needLabel).join(' + ');

@@ -1,9 +1,12 @@
 
 export const STARTING_CORN = 45;
-/** Feed for one breeding. A three-star job pays for two or three. The very first (the welcome) is free. */
+/** Feed for one clutch. A three-star job pays for two or three. The very first (the welcome) is free. */
 export const BREEDING_COST = 15;
 export const STARTING_COOP_SLOTS = 8;
-export const STARTING_INCUBATOR_SLOTS = 2;
+/** Eggs in one breeding: hatch them all, keep one. */
+export const CLUTCH_SIZE = 3;
+/** Eggs that can wait in the nest (found ones, and a clutch left for later). */
+export const NEST_SLOTS = 6;
 
 export const REWARDS = {
   // Discoveries are a pleasant surprise, not a wage: jobs are the wage.
@@ -30,15 +33,14 @@ export interface UpgradeDef {
 
 export const UPGRADES: UpgradeDef[] = [
   { id: 'coop', name: 'Coop Extension', description: 'Four more roosting slots in the coop.', costs: [60, 110, 170, 240, 320, 420, 540, 700] },
-  { id: 'incubator', name: 'Incubator Tray', description: 'One more egg can wait in the incubator.', costs: [80, 160, 280, 450] },
   { id: 'fieldNotes', name: 'Field Notes', description: 'Reveal inheritance hints for undiscovered traits in the Fowldex.', costs: [90] },
   { id: 'pedigree', name: 'Pedigree Ledger', description: 'Show ancestry three generations deep instead of two.', costs: [120] },
 ];
 
 export const UPGRADE_BY_ID: Record<string, UpgradeDef> = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 
-/** Upgrades that used to exist. Saves that bought them get the corn back. */
-export const RETIRED_UPGRADES: Record<string, number> = { bunting: 40, nameplates: 50 };
+/** Upgrades that used to exist, with the price of each level. Saves that bought them get the corn back. */
+export const RETIRED_UPGRADES: Record<string, number[]> = { bunting: [40], nameplates: [50], incubator: [80, 160, 280, 450] };
 
 /** Coop themes are Show prizes now: win the ribbon, get the paint. */
 export const COOP_THEMES = [

@@ -19,7 +19,7 @@ export function openSettings(ctx: Ctx) {
       null,
       h('div', { class: 'setting-row' }, h('div', null, h('b', null, 'How to play'), h('div', { class: 'small muted' }, 'The loop, and the controls.')), h('button', { class: 'btn sm', onclick: () => openHowToPlay() }, 'Open')),
       h('div', { class: 'setting-row' }, h('div', null, h('b', null, 'Sound effects'), h('div', { class: 'small muted' }, 'Little blips and hatch fanfares.')), soundToggle),
-      h('div', { class: 'setting-row' }, h('div', null, h('b', null, 'Your coop'), h('div', { class: 'small muted' }, `${s.chickens.length} chickens · ${s.stats.hatches} hatched · ${Object.keys(s.discoveredBreeds).length}/${BREEDS.length} breeds · ${Object.keys(s.discoveredTraits).length}/${TRAITS.length} traits`))),
+      h('div', { class: 'setting-row' }, h('div', null, h('b', null, 'Your flock'), h('div', { class: 'small muted' }, `${s.chickens.length} chickens · ${s.stats.hatches} hatched · ${Object.keys(s.discoveredBreeds).length}/${BREEDS.length} breeds · ${Object.keys(s.discoveredTraits).length}/${TRAITS.length} traits`))),
       h('div', { class: 'section-h' }, 'Back up your save'),
       h('p', { class: 'small muted' }, 'Progress is saved automatically in this browser. Copy the text below to move it to another device.'),
       h('div', { class: 'btn-row', style: { margin: '8px 0' } }, h('button', { class: 'btn sm', onclick: () => { exportBox.value = encodeSave(ctx.state); exportBox.select(); void navigator.clipboard?.writeText(exportBox.value).then(() => toast('Save copied to clipboard.')).catch(() => {}); } }, 'Show & copy save')),
@@ -36,7 +36,7 @@ export function openSettings(ctx: Ctx) {
         }
       } }, 'Restore from text')),
       h('div', { class: 'section-h' }, 'Danger zone'),
-      h('button', { class: 'btn sm', onclick: () => confirmModal('Start over?', 'This deletes every chicken, discovery and ribbon in this browser. There is no undo.', 'Delete everything', () => { ctx.store.reset(); ctx.ui.parentA = null; ctx.ui.parentB = null; close(); ctx.navigate('coop'); }, true) }, 'Reset game'),
+      h('button', { class: 'btn sm', onclick: () => confirmModal('Start over?', 'This deletes every chicken, discovery and ribbon in this browser. There is no undo.', 'Delete everything', () => { ctx.store.reset(); ctx.ui.parentA = null; ctx.ui.parentB = null; close(); ctx.navigate('farm'); }, true) }, 'Reset game'),
       h('div', { class: 'section-h' }, 'About'),
       h('p', { class: 'small muted' }, 'Fowl Play uses a simplified, game-friendly genetics model. What a chicken can do on the farm follows from that model, and only from it. Locus and allele names are borrowed from real poultry genetics for flavour, but the rules here are a toy: please do not use them to plan an actual breeding programme. Breed notes are short summaries and may simplify.'),
     );

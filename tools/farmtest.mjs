@@ -21,7 +21,7 @@ await page.click('.welcome .btn.primary');
 await page.click('.welcome .pick >> nth=0');
 await page.waitForTimeout(500);
 await shot('farm-board');
-await page.click('button:has-text("Head out")');
+await page.click('.head-out button:has-text("Choose who goes")');
 await page.waitForTimeout(400);
 await shot('picker');
 await page.click('.picker-foot .btn.primary');
@@ -44,7 +44,14 @@ await page.waitForTimeout(600);
 await shot('breakfast');
 const state = await page.evaluate(() => window.__fowl.store.state.farm);
 console.log('FARM', JSON.stringify({ missions: state.missions, clues: state.clues }));
-if (await page.locator('.farm-card.complete').count()) await page.click('.farm-card button:has-text("Keep exploring")');
+// Whoever is out may have no way past the hedge: then go home and walk there anyway.
+if (await page.locator('.farm-card button:has-text("Keep going")').count()) await page.click('.farm-card button:has-text("Keep going")');
+else {
+  await page.click('.farm-card button:has-text("Back to the course")');
+  await page.click('.head-out .btn:last-child');
+  await page.click('.picker-foot .btn.primary');
+  await page.waitForTimeout(900);
+}
 await page.keyboard.down('ArrowRight');
 await page.waitForTimeout(2600);
 await page.keyboard.up('ArrowRight');
@@ -53,40 +60,34 @@ await shot('hedge');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 await shot('pause');
-await page.click('.farm-card button:has-text("Back to the coop")');
+await page.click('.farm-card button:has-text("Back to the course")');
 await page.waitForTimeout(500);
 await shot('board-after');
-await page.click('.nav button:has-text("Fowldex")');
+await page.click('.nav button:has-text("Flock")');
+await page.click('.page-row:has-text("Fowldex")');
 await page.waitForTimeout(300);
 await shot('fowldex-flock');
 await page.click('.subtabs button:has-text("Abilities")');
 await page.waitForTimeout(300);
 await shot('fowldex-abilities');
-await page.click('.nav button:has-text("Coop")');
+await page.click('.nav button:has-text("Flock")');
 await page.waitForTimeout(300);
 await shot('coop');
 await page.click('.chicken-card >> nth=0');
 await page.waitForTimeout(300);
 await shot('detail');
 
-// Breed pen: the first breeding is free, the second costs feed and its egg waits.
+// Breed.
 await page.click('.modal .close');
 await page.click('.nav button:has-text("Breed")');
-await page.waitForTimeout(300);
-await shot('breed-pen');
-await page.evaluate(() => window.__fowl.store.commit((s) => { s.stats.breedings = Math.max(1, s.stats.breedings); s.corn = Math.max(s.corn, 60); }));
-await page.waitForTimeout(200);
-if (await page.locator('.breed-cta .btn.primary:not([disabled])').count()) await page.click('.breed-cta .btn.primary');
-await page.waitForTimeout(400);
-await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-await shot('incubator-warming');
+await page.waitForTimeout(1200);
+await shot('breed');
 
-// The Job Board (breakfast is solved above).
-await page.click('.nav button:has-text("Farm")');
-await page.waitForTimeout(300);
-await page.evaluate(() => document.querySelector('.job-board')?.scrollIntoView());
+// Odd jobs (the last sack is open by now).
+await page.click('.nav button:has-text("Course")');
+await page.click('.page-row:has-text("Odd jobs")');
 await page.waitForTimeout(200);
-await shot('job-board');
+await shot('odd-jobs');
 await page.click('.job-row >> nth=0 >> .job-foot .btn.primary');
 await page.waitForTimeout(300);
 await shot('job-picker');
@@ -106,7 +107,7 @@ for (let i = 0; i < 300; i++) {
 await page.keyboard.up('ArrowRight');
 await page.waitForTimeout(900);
 await shot('job-done');
-await page.click('.farm-card button:has-text("Back to the board")');
+await page.click('.farm-card button:has-text("Back to odd jobs")');
 await page.waitForTimeout(300);
 
 // A Daily result to share.
@@ -125,6 +126,7 @@ await page.evaluate(() => window.__fowl.store.commit((s) => {
   const c = s.chickens[0];
   for (const id of ids) s.farm.missions[id] = { discoveredAt: Date.now(), solvedAt: Date.now(), chickenId: c.id, chickenName: c.name, method: null, attempts: 1, routes: [], allRoutesAt: null, ...(s.farm.missions[id] ?? {}), solvedAt: Date.now() };
 }));
+await page.click('.nav button:has-text("Course")');
 await page.waitForTimeout(300);
 await page.evaluate(() => window.scrollTo(0, 0));
 await page.waitForTimeout(300);
@@ -132,9 +134,9 @@ await shot('woods-board');
 await page.evaluate(() => document.querySelector('.problem-card')?.scrollIntoView());
 await page.waitForTimeout(200);
 await shot('woods-problem');
-await page.click('.head-out .btn.primary');
+await page.click('.head-out .btn:last-child');
 await page.waitForTimeout(300);
-await page.click('.outing-row .take >> nth=1');
+if (await page.locator('.outing-row .take').count() > 1) await page.click('.outing-row .take >> nth=1');
 if (await page.locator('.outing-row .take').count() > 2) await page.click('.outing-row .take >> nth=2');
 await page.waitForTimeout(200);
 await shot('woods-picker');
@@ -152,18 +154,21 @@ await shot('woods-swapped');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 await shot('woods-pause');
-await page.click('.farm-card button:has-text("Back to the coop")');
+await page.click('.farm-card button:has-text("Back to the course")');
 await page.waitForTimeout(400);
 
-await page.click('.nav button:has-text("Fowldex")');
+await page.click('.nav button:has-text("Flock")');
+await page.click('.page-row:has-text("Fowldex")');
 await page.click('.subtabs button:has-text("Abilities")');
 await page.waitForTimeout(300);
 await page.evaluate(() => document.querySelector('.dex-routes')?.scrollIntoView());
 await shot('fowldex-ways');
-await page.click('.nav button:has-text("Hatchery")');
+await page.click('.nav button:has-text("Breed")');
+await page.click('.page-row:has-text("The Hatchery")');
 await page.waitForTimeout(300);
 await shot('hatchery');
-await page.click('.subtabs button:has-text("Chicken Show")');
+await page.click('.nav button:has-text("Flock")');
+await page.click('.page-row:has-text("The Chicken Show")');
 await page.waitForTimeout(300);
 await shot('show');
 await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

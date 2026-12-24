@@ -7,7 +7,8 @@ import { abilitiesOf, type Abilities } from '../genetics/abilities';
 import { MAIN_MISSIONS, MISSION_BY_ID, type MissionDef } from '../farm/missions';
 import type { World, ChickenLook } from '../farm/sim';
 import type { WorldEvent } from '../farm/types';
-import { checkMilestones, chickenById, emptyReport, coopChickens, incubatorCapacity, takenNames, warmEggs } from './game';
+import { checkMilestones, chickenById, emptyReport, coopChickens, takenNames } from './game';
+import { NEST_SLOTS } from '../data/economy';
 import { HELD_FLAG } from '../farm/sim';
 import type { Egg, GameState, MissionProgress } from './types';
 
@@ -17,21 +18,12 @@ import type { Egg, GameState, MissionProgress } from './types';
  * they are worth.
  */
 
+/** The obstacle the flock is standing in front of: the first one not cleared. Null at the end of the course. */
 export function currentMission(s: GameState): MissionDef | null {
-  // A pinned, unsolved problem is the one you are working on.
-  if (s.pin?.kind === 'mission') {
-    const pinned = MISSION_BY_ID[s.pin.id];
-    if (pinned && !s.farm.missions[pinned.id]?.solvedAt) return pinned;
-  }
-  for (const m of MAIN_MISSIONS) {
-    const p = s.farm.missions[m.id];
-    if (!p || !p.solvedAt) return m;
-  }
-  return null;
+  return MAIN_MISSIONS.find((m) => !missionSolved(s, m.id)) ?? null;
 }
 
 export const missionSolved = (s: GameState, id: string) => !!s.farm.missions[id]?.solvedAt;
-export const missionDiscovered = (s: GameState, id: string) => !!s.farm.missions[id];
 export const solvedMainCount = (s: GameState) => MAIN_MISSIONS.filter((m) => missionSolved(s, m.id)).length;
 
 /** Chickens that can go out: anyone in the coop. */
@@ -86,7 +78,7 @@ export interface OutingReport {
   clues: number;
   lore: string[];
   eggs: Egg[];
-  /** Eggs found but left behind because the incubator was full. */
+  /** Eggs found but left behind because the nest was full. */
   eggsLeft: number;
 }
 
@@ -112,6 +104,8 @@ export function applyFarmEvent(s: GameState, ev: WorldEvent, chicken: Chicken, r
       const def = MISSION_BY_ID[ev.mission];
       if (!def) return;
       const p = s.farm.missions[ev.mission] ?? freshProgress(now);
+      // Bred for and done: the breeding page goes back to whatever is next.
+      if (s.pin?.id === ev.mission) s.pin = null;
       s.farm.missions[ev.mission] = p;
       if (p.solvedAt) {
         // Solved again: a new route earns its stamp, and the last stamp earns the bonus.
@@ -191,38 +185,32 @@ function freshProgress(now: number): MissionProgress {
   return { discoveredAt: now, solvedAt: null, chickenId: null, chickenName: null, method: null, attempts: 1, routes: [], allRoutesAt: null };
 }
 
-/** An outing this long (or one that solved something) keeps the incubator warm. */
-export const WARMING_SECONDS = 20;
-
 /**
- * Write the world's persistent bits (flags, corn) back into the save, and
- * warm the incubator if the outing was a real one. Returns eggs made ready.
- * Plates held down by a chicken spring back when everyone goes home, so
- * their flags never persist.
+ * Write the world's persistent bits (flags, corn) back into the save. Plates
+ * held down by a chicken spring back when everyone goes home, so their flags
+ * never persist.
  */
-export function finishOuting(s: GameState, world: World, solvedSomething = false): number {
+export function finishOuting(s: GameState, world: World): void {
   const flags = new Set(s.farm.flags);
   for (const f of world.flags) if (!f.startsWith(HELD_FLAG)) flags.add(f);
   s.farm.flags = [...flags];
   for (const id of world.cornTaken) if (!s.farm.cornTaken.includes(id)) s.farm.cornTaken.push(id);
-  return world.time >= WARMING_SECONDS || solvedSomething ? warmEggs(s) : 0;
 }
 
 /**
  * A mystery egg found on the farm: an unknown hen's egg with a random breed
  * behind it, weighted towards breeds that bring useful genes. Returns null if
- * the incubator is full (the egg stays where it is).
+ * the nest is full (the egg stays where it is).
  */
 export function foundEgg(s: GameState, spotId: string): Egg | null {
-  if (s.eggs.length >= incubatorCapacity(s)) return null;
+  if (s.eggs.length >= NEST_SLOTS) return null;
   const rng = createRng(freshSeed());
   const useful = ['leghorn', 'ancona', 'hamburg', 'sebright', 'dutchbantam', 'serama', 'fayoumi', 'moderngame', 'spitzhauben', 'chantecler', 'dorking', 'icelandic', 'oeg', 'sumatra', 'lafleche', 'campine', 'nakedneck', 'swedishflower', 'java'];
   const pool = BREEDS.filter((b) => b.tier <= 3);
   const weights = pool.map((b) => (useful.includes(b.id) ? 4 : 1) * (s.discoveredBreeds[b.id] ? 0.5 : 1));
   const breed = rng.weighted(pool, weights) ?? BREED_BY_ID.leghorn!;
   const child = createChickenFromBreed(breed, rng, generateName(rng, takenNames(s)), 'found');
-  // A found egg has been sitting in the warm straw: it is ready.
-  const egg: Egg = { id: makeId('egg'), parents: ['wild', 'wild'], parentNames: ['A wild hen', 'nobody knows'], seed: freshSeed(), createdAt: Date.now(), child, ready: true };
+  const egg: Egg = { id: makeId('egg'), parents: ['wild', 'wild'], parentNames: ['A wild hen', 'nobody knows'], seed: freshSeed(), createdAt: Date.now(), chicks: [child] };
   s.eggs.push(egg);
   void spotId;
   return egg;

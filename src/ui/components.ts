@@ -6,6 +6,7 @@ import { RARITY_LABEL } from '../genetics/traits';
 import { sfx } from '../audio/sfx';
 import { abilitiesOf } from '../genetics/abilities';
 import { abilityBadgeRow } from './abilityBadges';
+import type { Ctx, Tab } from './ctx';
 
 // ---------------------------------------------------------------------------
 // Modal
@@ -189,4 +190,9 @@ export function timeAgo(ts: number): string {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
+}
+
+/** The way back from a page that has no tab of its own. */
+export function backLink(ctx: Ctx, to: Tab, label: string): HTMLElement {
+  return h('button', { class: 'back-link', type: 'button', onclick: () => { sfx.tap(); ctx.navigate(to); } }, h('span', { 'aria-hidden': 'true' }, '←'), label);
 }

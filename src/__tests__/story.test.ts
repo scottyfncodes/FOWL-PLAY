@@ -40,7 +40,7 @@ describe('the last page', () => {
     const story = storyOf(s);
     expect(story.lines.map((l) => l.id)).toEqual(MAIN_MISSIONS.map((m) => m.id));
     const [a, b] = coopChickens(s);
-    expect(story.lines[0]).toMatchObject({ name: 'Breakfast', chickenName: a!.name, chickenId: a!.id, how: 'hopped up and pecked it open', team: false });
+    expect(story.lines[0]).toMatchObject({ name: 'The Last Sack', chickenName: a!.name, chickenId: a!.id, how: 'hopped up and pecked it open', team: false });
     expect(story.lines[1]!.chickenName).toBe(b!.name);
     // a way that took a party says so
     expect(story.lines.find((l) => l.id === 'weir')!.team).toBe(true);

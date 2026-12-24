@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startNewGame, breed, hatch, registerChicken, chickenById, renameChicken, suggestName } from '../state/game';
+import { startNewGame, hatch, registerChicken, chickenById, renameChicken, suggestName } from '../state/game';
 import { applyFarmEvent, currentMission, emptyOutingReport, finishOuting, foundEgg, startOuting, missionSolved } from '../state/farm';
 import { decodeSave, encodeSave, migrate, sanitizeState } from '../save/storage';
 import { freshState } from '../state/game';
@@ -80,15 +80,15 @@ describe('outings', () => {
     applyFarmEvent(s, { type: 'lore', id: 'heavyWings' }, c, r);
     expect(r.lore).toEqual(['heavyWings']);
   });
-  it('a mystery egg goes into the incubator when there is room, and waits otherwise', () => {
+  it('a mystery egg goes into the nest when there is room, and waits otherwise', () => {
     const s = game();
     const c = s.chickens[0]!;
     const r = emptyOutingReport();
     applyFarmEvent(s, { type: 'egg', id: 'egg-burrow' }, c, r);
     expect(s.eggs.length).toBe(1);
-    expect(s.eggs[0]!.child.origin).toBe('found');
+    expect(s.eggs[0]!.chicks[0]!.origin).toBe('found');
     expect(s.farm.eggsTaken).toEqual(['egg-burrow']);
-    // fill the incubator
+    // fill the nest
     while (foundEgg(s, 'x')) { /* fill */ }
     applyFarmEvent(s, { type: 'egg', id: 'egg-loft' }, c, r);
     expect(r.eggsLeft).toBe(1);
@@ -155,35 +155,7 @@ describe('save round trip with farm state', () => {
   });
 });
 
-describe('hidden genes proven by breeding', () => {
-  it('a long-legged chick from two ordinary carriers marks both parents', () => {
-    const s = freshState();
-    const rng = createRng(11);
-    const a = createChickenFromBreed(BREED_BY_ID.wyandotte!, rng, 'A', 'starter');
-    const b = createChickenFromBreed(BREED_BY_ID.australorp!, rng, 'B', 'starter');
-    a.genotype.legLen = ['L+', 'lg'];
-    b.genotype.legLen = ['L+', 'lg'];
-    s.chickens.push(a, b);
-    s.upgrades.coop = 30; // plenty of roosts for the trial
-    s.corn = 10000; // and feed
-    registerChicken(s, a, false);
-    registerChicken(s, b, false);
-    // Breed until a long-legged chick appears (25% per egg).
-    let proven = false;
-    for (let seed = 1; seed < 60 && !proven; seed++) {
-      const egg = breed(s, a, b, seed);
-      if (!egg) break;
-      egg.ready = true;
-      const res = hatch(s, egg.id);
-      if (res && res.chicken.genotype.legLen[0] === 'lg' && res.chicken.genotype.legLen[1] === 'lg') {
-        expect(res.report.provenCarriers.map((p) => p.parentId).sort()).toEqual([a.id, b.id].sort());
-        expect(a.knownGenes).toContain('longLegs');
-        expect(b.knownGenes).toContain('longLegs');
-        proven = true;
-      }
-    }
-    expect(proven).toBe(true);
-  });
+describe('the Fowldex', () => {
   it('new farm abilities are recorded in the Fowldex when first seen', () => {
     const s = freshState();
     const c = createChickenFromBreed(BREED_BY_ID.serama!, createRng(2), 'Pip', 'hatchery');

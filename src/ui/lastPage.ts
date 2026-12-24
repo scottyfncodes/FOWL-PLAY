@@ -7,8 +7,8 @@ import type { Ctx } from './ctx';
 
 /**
  * The last page of the stud book: what happened once the mill turned, and the
- * flock's own record of who got past what. Opened after the last problem and
- * kept on the Farm board afterwards.
+ * flock's own record of who got past what. Opened after the last obstacle and
+ * kept on the course page afterwards.
  */
 export function openLastPage(ctx: Ctx) {
   const s = ctx.state;
@@ -32,7 +32,7 @@ export function openLastPage(ctx: Ctx) {
       ),
       h('div', { class: 'section-h' }, 'The flock, in figures'),
       h('dl', { class: 'story-tally' }, story.tally.map((t) => h('div', null, h('dt', null, t.label), h('dd', null, t.value)))),
-      h('p', { class: 'small muted' }, story.waysLeft > 0 ? `Past the mill the woods carry on. ${story.waysLeft} problem${story.waysLeft > 1 ? 's still have' : ' still has'} a way in nobody has found, and the Job Board goes up every morning.` : 'Past the mill the woods carry on. Every way in has been found, and the Job Board goes up every morning.'),
+      h('p', { class: 'small muted' }, story.waysLeft > 0 ? `Past the mill the woods carry on. ${story.waysLeft} obstacle${story.waysLeft > 1 ? 's still have' : ' still has'} a way past nobody has found, and there are odd jobs every morning.` : 'Past the mill the woods carry on. Every way past has been found, and there are odd jobs every morning.'),
       h('p', { class: 'small muted' }, 'Thank you for playing Fowl Play.'),
       h('button', { class: 'btn primary big', onclick: close }, 'Close the book'),
     ),
