@@ -1,45 +1,35 @@
 import { FARM_LEVEL } from '../farm/level';
-import { World, type ChickenLook } from '../farm/sim';
+import { World, type Abilities } from '../farm/sim';
 import { NO_INPUT, type Input, type LevelDef, type WorldEvent } from '../farm/types';
-import type { Abilities } from '../genetics/abilities';
+import { abilitiesOf } from '../game/birds';
+import { carrying, type Talent } from '../game/genes';
 
 export const DT = 1 / 60;
 
-/** A fully specified ability set with sensible farm-chicken defaults. */
-export function ab(over: Partial<Abilities> = {}): Abilities {
-  const base: Abilities = {
-    weight: 3, tiny: false, strength: 1, speed: 2, jump: 2, reach: 2, longLegs: false, wade: false, glide: false, swim: false,
-    beak: 0, climb: false, dig: false, crow: 0, sneaky: false, brave: false, aggressive: false, skittish: false, curious: false, greedy: false, calm: false,
-  };
-  const a = { ...base, ...over };
-  if (over.tiny) a.weight = 0;
-  if (over.weight === 0) a.tiny = true;
-  if (over.longLegs) { a.wade = true; a.reach = a.jump + 1; } else a.reach = a.jump;
-  return a;
+/** An ordinary chicken with these whole talents. */
+export function bird(...talents: Talent[]): Abilities {
+  return abilitiesOf(carrying(...talents, ...talents));
 }
-export const LOOK: ChickenLook = { bigWings: false, curly: false, silkie: false, rumpless: false, fluffy: false, webbed: false, diggerGene: false, boots: false, grippy: false };
 
 export interface Harness {
   world: World;
   events: WorldEvent[];
   step(input?: Partial<Input>): void;
   /** Walk towards x, auto-jumping when blocked. Returns true if arrived. */
-  walkTo(x: number, opts?: { maxT?: number; jump?: boolean; up?: boolean; holdJump?: boolean; flap?: boolean; hopFoxes?: boolean }): boolean;
+  walkTo(x: number, opts?: { maxT?: number; jump?: boolean; up?: boolean; hopFoxes?: boolean }): boolean;
   /** Jump while moving in a direction, holding the button, for t seconds. */
-  leap(dir: 1 | -1, t?: number, opts?: { flap?: boolean; glide?: boolean; stopAt?: number }): void;
+  leap(dir: 1 | -1, t?: number, opts?: { stopAt?: number }): void;
   peck(facing: 1 | -1, times?: number): void;
   wait(t: number): void;
   /** Hand control to another chicken on the outing. */
   swap(to?: number): boolean;
   solved(id: string): WorldEvent | undefined;
-  clues(): string[];
 }
 
-export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<ChickenLook>; spawnX?: number; level?: LevelDef; flock?: Abilities[] } = {}): Harness {
-  const look = { ...LOOK, ...opts.look };
-  const flock = opts.flock ? [a, ...opts.flock].map((x) => ({ abilities: x, look })) : undefined;
+export function harness(a: Abilities, opts: { flags?: string[]; spawnX?: number; level?: LevelDef; flock?: Abilities[] } = {}): Harness {
+  const flock = [a, ...(opts.flock ?? [])].map((abilities) => ({ abilities }));
   const spawn = opts.spawnX !== undefined ? { x: opts.spawnX, y: 500 } : undefined;
-  const world = new World(opts.level ?? FARM_LEVEL, { abilities: a, look, flags: opts.flags ?? [], flock, spawn });
+  const world = new World(opts.level ?? FARM_LEVEL, { flags: opts.flags ?? [], flock, spawn });
   const events: WorldEvent[] = [];
   const step = (input: Partial<Input> = {}) => {
     events.push(...world.step({ ...NO_INPUT, ...input }, DT));
@@ -48,7 +38,6 @@ export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<C
     const maxT = o.maxT ?? 20;
     let blockedFor = 0;
     let lastX = world.chicken.x;
-    let flapped = false;
     let hold = 0; // keep the jump button down for a moment after pressing, like a player does
     for (let t = 0; t < maxT; t += DT) {
       const c = world.chicken;
@@ -63,12 +52,6 @@ export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<C
       blockedFor = blocked ? blockedFor + DT : 0;
       lastX = c.x;
       const jumpNow = o.jump !== false && blocked && blockedFor > 0.15 && grounded;
-      if (c.onGround) flapped = false;
-      let flapNow = false;
-      if (o.flap && !c.onGround && c.vy > -50 && !flapped) {
-        flapNow = true;
-        flapped = true;
-      }
       let hopNow = false;
       let waitNow = false;
       if (o.hopFoxes && c.onGround) {
@@ -80,28 +63,22 @@ export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<C
           else if (!facingMe && d < 70) waitNow = true; // never hop onto a fox's back; follow it
         }
       }
-      if (jumpNow || flapNow || hopNow) hold = 0.3;
-      const jumpHeld = hold > 0 || (!!o.holdJump && !c.onGround);
+      if (jumpNow || hopNow) hold = 0.3;
+      const jumpHeld = hold > 0;
       hold = Math.max(0, hold - DT);
-      step({ right: !waitNow && dir > 0, left: !waitNow && dir < 0, up: !!o.up, jump: jumpHeld, jumpPressed: jumpNow || flapNow || hopNow });
+      step({ right: !waitNow && dir > 0, left: !waitNow && dir < 0, up: !!o.up, jump: jumpHeld, jumpPressed: jumpNow || hopNow });
       if (c.busyKind === 'caught' || c.busyKind === 'flounder') return false;
     }
     return false;
   };
   const leap: Harness['leap'] = (dir, t = 1.2, o = {}) => {
-    let flapped = false;
     for (let w = 0; w < 1.5 && !(world.chicken.onGround || world.chicken.swimming); w += DT) step();
     step({ right: dir > 0, left: dir < 0, jump: true, jumpPressed: true });
     for (let s = 0; s < t; s += DT) {
       const c = world.chicken;
-      let flapNow = false;
-      if (o.flap && !c.onGround && c.vy > -50 && !flapped) {
-        flapNow = true;
-        flapped = true;
-      }
-      const held = s < 0.3 || flapNow || (!!o.glide && !c.onGround) || (flapped && s < 0.9);
+      const held = s < 0.3;
       const go = o.stopAt === undefined || (dir > 0 ? c.x < o.stopAt : c.x > o.stopAt);
-      step({ right: go && dir > 0, left: go && dir < 0, jump: held, jumpPressed: flapNow });
+      step({ right: go && dir > 0, left: go && dir < 0, jump: held, jumpPressed: false });
     }
   };
   const peck: Harness['peck'] = (facing, times = 4) => {
@@ -124,7 +101,6 @@ export function harness(a: Abilities, opts: { flags?: string[]; look?: Partial<C
     wait,
     swap,
     solved: (id) => events.find((e) => e.type === 'missionSolved' && e.mission === id),
-    clues: () => events.filter((e): e is Extract<WorldEvent, { type: 'clue' }> => e.type === 'clue').map((e) => e.id),
   };
 }
 

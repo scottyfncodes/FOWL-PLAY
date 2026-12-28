@@ -42,12 +42,3 @@ export function append(parent: Node, children: Child[]) {
     else parent.appendChild(document.createTextNode(String(child)));
   }
 }
-
-/** An element whose innerHTML is a trusted SVG string. */
-export function svgBox(svg: string, className = ''): HTMLElement {
-  return h('div', { class: `svg-box ${className}`, html: svg });
-}
-
-export function clear(el: Element) {
-  while (el.firstChild) el.removeChild(el.firstChild);
-}

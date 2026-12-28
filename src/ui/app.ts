@@ -1,214 +1,209 @@
+import { setSoundEnabled, sfx } from '../audio/sfx';
+import { controlsHelp, openOuting } from '../farm/play';
+import type { Bird } from '../game/birds';
+import { TALENTS, TALENT_NAME, halves } from '../game/genes';
+import { OBSTACLES, wanted, wayFor, type Way } from '../game/obstacles';
+import { breed, clear, currentObstacle, isWon, keep, letGo, newRun, rescue, type Run } from '../game/run';
+import { loadSave, storeSave, type Save } from '../game/save';
+import { PAUSE_ICON, birdArt } from './art';
 import { h } from './dom';
-import type { Store } from '../state/store';
-import type { Ctx, Tab, UiState } from './ctx';
-import { renderCoop } from './screens/coop';
-import { renderBreed } from './screens/breed';
-import { renderHatchery } from './screens/hatchery';
-import { renderFowldex } from './screens/almanac';
-import { renderFarm, openOutingPicker } from './screens/farm';
-import { renderJobs } from './screens/jobs';
-import { renderShow } from './screens/show';
-import { currentMission } from '../state/farm';
-import { setPin } from '../state/jobs';
-import { MISSION_BY_ID } from '../farm/missions';
-import { showChickenDetail } from './chickenDetail';
-import { openHatchOverlay } from './hatch';
-import { renderWelcome } from './welcome';
-import { openSettings } from './settings';
-import { closeAllModals, toast } from './components';
-import { markCorn } from './marks';
-import { TRAIT_BY_ID } from '../data/traits';
-import { BREED_BY_ID } from '../data/breeds';
-import { MILESTONE_BY_ID } from '../data/milestones';
-import { ABILITY_BY_ID } from '../genetics/abilities';
-import { sfx, setSoundEnabled } from '../audio/sfx';
-import { applyTheme } from './theme';
-import type { DiscoveryReport } from '../state/game';
-import type { Chicken } from '../chickens/chicken';
-import { openOuting, type OutingPlan } from '../farm/play';
+import { penScreen } from './pen';
+import { pickScreen } from './pick';
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'farm', label: 'Course' },
-  { id: 'breed', label: 'Breed' },
-  { id: 'coop', label: 'Flock' },
-];
-/** Pages without a tab of their own, and the tab they belong to. */
-const UNDER: Partial<Record<Tab, Tab>> = { jobs: 'farm', hatchery: 'breed', fowldex: 'coop', show: 'coop' };
-const isPage = (id: string): id is Tab => TABS.some((t) => t.id === id) || id in UNDER;
+const plural = (n: number) => `${n} ${n === 1 ? 'clutch' : 'clutches'}`;
 
-const ICON = (paths: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-// Hand-drawn tab icons: a flag on the course, an egg and the coop.
-const TAB_ICONS: Partial<Record<Tab, string>> = {
-  farm: ICON('<path d="M6.5 21V3.5"/><path d="M6.5 4.5c3-1.6 5.4 1.4 11 0-1.4 2.4-1.4 4.8 0 7.4-5.6 1.4-8-1.6-11 0"/><path d="M3 21h15"/>'),
-  coop: ICON('<path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-4a2 2 0 0 1 4 0v4"/><path d="M8 20v2M16 20v2"/>'),
-  breed: ICON('<path d="M12 3c3.6 0 6.5 5.2 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8.2 8.4 3 12 3z"/>'),
-};
-const SETTINGS_ICON = ICON('<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2" fill="var(--card)"/><circle cx="15" cy="17" r="2.2" fill="var(--card)"/>');
+/** Which screen is up follows from the run alone, so a refresh always lands where it left off. */
+export class App {
+  readonly save: Save = loadSave();
+  private picked: string[] = [];
 
+  constructor(private mount: HTMLElement) {
+    setSoundEnabled(this.save.sound);
+    this.render();
+  }
 
-export class App implements Ctx {
-  ui: UiState = { tab: 'farm', parentA: null, parentB: null, coopSort: 'newest', showMeadow: false, almanacTab: 'flock', waysOpen: false, stop: null, highlightId: null };
-  private root: HTMLElement;
-  private main: HTMLElement;
-  private cornEl: HTMLElement;
-  private navEl: HTMLElement;
-  private lastCorn: number;
-  private scrollMemory: Partial<Record<Tab, number>> = {};
+  private commit() {
+    storeSave(this.save);
+    this.render();
+  }
 
-  constructor(public store: Store, mount: HTMLElement) {
-    this.root = mount;
-    this.lastCorn = store.state.corn;
-    setSoundEnabled(store.state.settings.sound);
-    applyTheme(store.state.theme);
-    const hash = location.hash.replace('#', '');
-    if (isPage(hash)) this.ui.tab = hash;
-    this.cornEl = h('div', { class: 'corn-pill', title: 'Corn' }, markCorn(), h('span', null, String(store.state.corn)));
-    this.main = h('main', { class: 'screen' });
-    this.navEl = h('nav', { class: 'nav', 'aria-label': 'Main' });
-    this.root.replaceChildren(
-      h('header', { class: 'header' }, h('div', { class: 'brand' }, h('p', { class: 'wordmark' }, 'Fowl Play'), h('small', null, 'breed it · become it')), h('div', { class: 'header-right' }, this.cornEl, h('button', { class: 'icon-btn', 'aria-label': 'Settings', onclick: () => this.openSettings(), html: SETTINGS_ICON }))),
-      this.main,
-      this.navEl,
+  /** The new bird goes in already tapped: it is the one you will want to use. */
+  private take(run: Run, b: Bird | null) {
+    keep(run, b?.id ?? null);
+    this.picked = b && !run.guest ? [b.id] : [];
+    this.commit();
+  }
+
+  render() {
+    const run = this.save.run;
+    if (!run || run.cleared.length === 0) return this.show(this.title(run), false);
+    if (isWon(run)) return this.show(this.end(run), false);
+    const o = currentObstacle(run)!;
+    const want = wanted(o);
+    if (rescue(run)) storeSave(this.save);
+
+    if (run.guest) {
+      const guest = run.guest;
+      const all = [...run.birds, guest];
+      return this.show(
+        pickScreen({
+          title: 'The pen is full',
+          line: `${guest.name} needs a perch. Who leaves?`,
+          birds: all,
+          want,
+          note: (b) => {
+            const last = TALENTS.filter((t) => halves(b.genes, t) && all.every((x) => x === b || !halves(x.genes, t)));
+            return last.length ? `last ${last.map((t) => TALENT_NAME[t]).join(', ')}` : null;
+          },
+          yes: (b) => `Let ${b.name} go`,
+          onPick: (b) => {
+            letGo(run, b!.id);
+            this.picked = b === guest ? [] : [guest.id];
+            this.commit();
+          },
+        }),
+      );
+    }
+    if (run.nest)
+      return this.show(pickScreen({ title: 'Four eggs', line: 'Keep one.', birds: run.nest, want, hatch: true, yes: (b) => `Keep ${b.name}`, no: 'Keep none', onPick: (b) => this.take(run, b) }));
+    if (run.strays)
+      return this.show(pickScreen({ title: 'Two strays at the gate', line: `Take one. Next up is ${o.name}.`, birds: run.strays, want, yes: (b) => `Take ${b.name}`, no: 'Take neither', onPick: (b) => this.take(run, b) }));
+
+    const guide = this.save.best === null && run.clutches === 0;
+    this.show(
+      penScreen(run, this.picked, guide, {
+        breed: (a, b) => {
+          breed(run, a, b);
+          this.picked = [];
+          this.commit();
+        },
+        send: (crew, way) => this.goOut(run, crew, way),
+      }),
     );
-    store.subscribe(() => this.rerender());
-    window.addEventListener('hashchange', () => {
-      const t = location.hash.replace('#', '');
-      if (isPage(t) && t !== this.ui.tab) { this.ui.tab = t; this.rerender(); }
+  }
+
+  private goOut(run: Run, crew: Bird[], way: Way) {
+    const o = currentObstacle(run)!;
+    const first = this.save.best === null && run.cleared.length === 0;
+    this.mount.replaceChildren();
+    openOuting({
+      obstacle: o,
+      crew,
+      way,
+      stop: `${run.cleared.length + 1} of ${OBSTACLES.length}`,
+      coach: first,
+      onClear: (took) => {
+        clear(run, o.id, took.method, crew);
+        this.picked = [];
+        if (isWon(run)) this.save.best = Math.min(this.save.best ?? Infinity, run.clutches);
+        storeSave(this.save);
+      },
+      onClose: () => this.render(),
     });
-    if (store.loadNote) setTimeout(() => toast(store.loadNote!), 400);
-    this.rerender();
-    if (store.state.onboarding === 'pickSecond' || store.state.onboarding === 'welcome') {
-      const welcome = renderWelcome(this);
-      if (welcome.childElementCount > 0) {
-        // The app underneath is out of reach until the welcome is done.
-        document.getElementById('app')?.setAttribute('inert', '');
-        document.body.appendChild(welcome);
-      }
-    }
   }
 
-  get state() {
-    return this.store.state;
+  private startRun(run: Run | null) {
+    this.save.run = run ?? newRun(this.save.best === null);
+    storeSave(this.save);
+    const bird = this.save.run.birds[0]!;
+    const { way, crew } = wayFor(OBSTACLES[0]!, [bird])!;
+    this.goOut(this.save.run, crew, way);
   }
 
-  navigate(tab: Tab) {
-    this.scrollMemory[this.ui.tab] = window.scrollY;
-    this.ui.tab = tab;
-    this.ui.waysOpen = false;
-    closeAllModals();
-    history.replaceState(null, '', `#${tab}`);
-    this.rerender();
-    window.scrollTo({ top: tab === 'coop' && this.ui.highlightId ? window.scrollY : 0 });
+  /** The page, with the bar on top unless the page is its own thing. */
+  private show(page: HTMLElement, bar = true) {
+    const run = this.save.run;
+    this.mount.replaceChildren(
+      ...(bar && run
+        ? [
+            h(
+              'header',
+              { class: 'bar' },
+              h('p', { class: 'wordmark' }, 'Fowl Play'),
+              h('p', { class: 'score' }, h('span', { class: 'label' }, 'clutches '), h('b', null, String(run.clutches)), this.save.best !== null ? h('span', { class: 'label' }, ` best ${this.save.best}`) : null),
+              h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Pause', onclick: () => this.openPause(), html: PAUSE_ICON }),
+            ),
+          ]
+        : []),
+      page,
+    );
+    window.scrollTo(0, 0);
   }
 
-  rerender() {
-    const s = this.state;
-    const y = window.scrollY;
-    let screen: HTMLElement;
-    try {
-      switch (this.ui.tab) {
-        case 'breed': screen = renderBreed(this); break;
-        case 'hatchery': screen = renderHatchery(this); break;
-        case 'fowldex': screen = renderFowldex(this); break;
-        case 'jobs': screen = renderJobs(this); break;
-        case 'show': screen = renderShow(this); break;
-        case 'coop': screen = renderCoop(this); break;
-        default: screen = renderFarm(this);
-      }
-    } catch (err) {
-      console.error(err);
-      screen = h('div', { class: 'empty' }, 'Something went wrong drawing this screen. ', h('button', { class: 'btn sm', onclick: () => this.navigate('coop') }, 'To the flock'));
-    }
-    this.main.replaceChildren(screen);
-    requestAnimationFrame(() => window.scrollTo({ top: y }));
-    const here = UNDER[this.ui.tab] ?? this.ui.tab;
-    this.navEl.replaceChildren(
-      ...TABS.map((t) =>
-        h('button', { class: t.id === here ? 'active' : '', 'aria-current': t.id === here ? 'page' : undefined, onclick: () => { sfx.tap(); this.navigate(t.id); } }, h('span', { class: 'ico', 'aria-hidden': 'true', html: TAB_ICONS[t.id] }), t.label, t.id === 'breed' && s.eggs.length ? h('span', { class: 'badge', 'aria-label': `${s.eggs.length} to hatch` }, String(s.eggs.length)) : null),
+  private title(run: Run | null) {
+    const flock = (run ?? newRun(true, 11)).birds;
+    return h(
+      'main',
+      { class: 'title' },
+      h('div', { class: 'title-art' }, flock.map((b) => birdArt(b))),
+      h('h1', null, 'Fowl Play'),
+      h('p', { class: 'lede' }, 'Twelve obstacles stand between the coop and the mill. Breed the chicken that gets past each one.'),
+      h('button', { class: 'btn primary big', type: 'button', onclick: () => { sfx.select(); this.startRun(run); } }, 'Start'),
+      h('p', { class: 'label' }, this.save.best !== null ? `your best: ${plural(this.save.best)}` : 'fewest clutches wins'),
+    );
+  }
+
+  private end(run: Run) {
+    const best = this.save.best === run.clutches;
+    return h(
+      'main',
+      { class: 'end' },
+      h('div', { class: 'end-head' }, h('p', { class: 'label' }, 'the mill is turning'), h('h1', null, plural(run.clutches)), h('p', null, best ? 'Your best yet. Can it be done in fewer?' : `Your best is ${this.save.best}.`)),
+      h('button', { class: 'btn primary big', type: 'button', onclick: () => { this.save.run = null; this.picked = []; this.startRun(null); } }, 'New flock'),
+      h(
+        'ol',
+        { class: 'record' },
+        run.cleared.map((c, i) =>
+          h('li', null, h('span', { class: 'no' }, String(i + 1)), h('span', { class: 'who' }, c.birds.map((b) => birdArt(b))), h('span', { class: 'what' }, h('b', null, OBSTACLES[i]!.name), h('span', null, `${c.birds.map((b) => b.name).join(' and ')} ${OBSTACLES[i]!.ways.find((w) => w.method === c.method)?.did ?? 'got past'}.`))),
+        ),
       ),
     );
-    const cornSpan = this.cornEl.lastElementChild as HTMLElement;
-    cornSpan.textContent = String(s.corn);
-    if (s.corn !== this.lastCorn) {
-      this.cornEl.classList.remove('bump');
-      void this.cornEl.offsetWidth;
-      this.cornEl.classList.add('bump');
-      this.lastCorn = s.corn;
-    }
   }
 
-  showChicken(id: string) {
-    showChickenDetail(this, id);
-  }
-
-  openHatch(eggId: string) {
-    openHatchOverlay(this, eggId);
-  }
-
-  breedWith(chickenId: string) {
-    this.ui.parentA = chickenId;
-    this.ui.parentB = null;
-    this.navigate('breed');
-  }
-
-  aimAt(missionId: string, combo?: string[]) {
-    const def = MISSION_BY_ID[missionId];
-    if (!def) return;
-    this.ui.parentA = this.ui.parentB = null;
-    this.store.commit((s) => setPin(s, { kind: 'mission', id: def.id, name: def.name, needs: combo ? [combo] : undefined }));
-    this.navigate('breed');
-  }
-
-  playAs(chickenIds: string | string[], plan?: OutingPlan) {
-    closeAllModals();
-    const next = currentMission(this.state);
-    const to = plan ?? (next ? ({ kind: 'explore', to: next.id } as const) : null);
-    if (!to) return this.navigate('farm');
-    openOuting(this, Array.isArray(chickenIds) ? chickenIds : [chickenIds], to);
-  }
-
-  chooseOuting(plan?: OutingPlan) {
-    openOutingPicker(this, plan);
-  }
-
-  openSettings() {
-    openSettings(this);
-  }
-
-  toastCorn(amount: number) {
-    if (amount > 0) toast(`+${amount} corn`);
-  }
-
-  announce(report: DiscoveryReport, chicken?: Chicken | null) {
-    const who = chicken?.name ?? 'A chicken';
-    // Everything one event discovered goes into a single toast, so they never stack.
-    const lines: string[] = [];
-    let tone: 'default' | 'gold' | 'purple' = 'default';
-    const bump = (t: 'gold' | 'purple') => { if (tone !== 'gold') tone = t; };
-    for (const b of report.newBreeds) {
-      lines.push(`${BREED_BY_ID[b.id]?.name ?? 'Breed'} added to the Fowldex${b.how === 'resemblance' ? ` (${who} looks the part)` : ''}`);
-      bump('gold');
-    }
-    if (report.milestones.length > 0) {
-      lines.push(`Milestone: ${report.milestones.map((m) => MILESTONE_BY_ID[m]?.name ?? m).join(' · ')}`);
-      bump('gold');
-    }
-    if (report.newAbilities.length > 0) {
-      lines.push(`New ability in the flock: ${report.newAbilities.map((a) => ABILITY_BY_ID[a]?.name ?? a).join(', ')}`);
-      bump('purple');
-    }
-    const traitDefs = report.newTraits.map((t) => TRAIT_BY_ID[t]).filter((d): d is NonNullable<typeof d> => !!d);
-    if (traitDefs.length > 0) {
-      const rank = { common: 0, uncommon: 1, rare: 2, exotic: 3, legendary: 4 };
-      const top = [...traitDefs].sort((a, b) => rank[b.rarity] - rank[a.rarity]).slice(0, 3);
-      const rest = traitDefs.length - top.length;
-      lines.push(`New trait${traitDefs.length > 1 ? 's' : ''}: ${top.map((d) => d.name).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`);
-      if (top.some((d) => d.rarity === 'legendary')) bump('gold');
-      else if (top.some((d) => d.rarity === 'rare' || d.rarity === 'exotic')) bump('purple');
-    }
-    if (report.corn > 0) lines.push(`+${report.corn} corn`);
-    if (lines.length === 0) return;
-    if (lines.length > (report.corn > 0 ? 1 : 0)) sfx.discovery();
-    toast(lines.length === 1 ? lines[0] : h('div', { class: 'toast-lines' }, lines.map((l) => h('div', null, l))), tone);
+  private openPause() {
+    const sound = h('button', { class: 'btn', type: 'button', 'aria-pressed': String(this.save.sound) }, '');
+    const label = () => { sound.textContent = `Sound is ${this.save.sound ? 'on' : 'off'}`; sound.setAttribute('aria-pressed', String(this.save.sound)); };
+    label();
+    sound.addEventListener('click', () => {
+      this.save.sound = !this.save.sound;
+      setSoundEnabled(this.save.sound);
+      storeSave(this.save);
+      label();
+      sfx.tap();
+    });
+    const over = h('button', { class: 'btn quiet', type: 'button' }, 'Start over');
+    let sure = false;
+    over.addEventListener('click', () => {
+      if (!sure) {
+        sure = true;
+        over.textContent = 'Tap again to let this flock go';
+        return;
+      }
+      dialog.close();
+      this.save.run = null;
+      this.picked = [];
+      this.commit();
+    });
+    const dialog = h(
+      'dialog',
+      { class: 'sheet', 'aria-label': 'Paused' },
+      h('h2', null, 'How it works'),
+      h(
+        'ol',
+        { class: 'rules' },
+        h('li', null, 'Every talent is two halves. A bird with both can use it. A bird with one can only pass it on.'),
+        h('li', null, 'A parent gives each egg one of its two halves. Four eggs show every way that can fall.'),
+        h('li', null, 'Keep one egg from each clutch. Reach the mill in as few clutches as you can.'),
+      ),
+      h('p', { class: 'small muted' }, 'Tiny and Strong are the same gene, so no bird is ever both.'),
+      h('p', { class: 'small muted' }, controlsHelp(true)),
+      h('button', { class: 'btn primary big', type: 'button', onclick: () => dialog.close() }, 'Keep going'),
+      h('div', { class: 'btn-row' }, sound, over),
+    );
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    dialog.scrollTop = 0;
   }
 }

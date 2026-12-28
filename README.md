@@ -1,4 +1,4 @@
-# FOWL PLAY 🐔🧬
+# FOWL PLAY
 
 **Breed the chicken. Become the chicken. Solve the problem.**
 
@@ -8,46 +8,32 @@ The mill has stopped, so there is no more feed. Twelve obstacles stand between t
 
 Add it to your iPhone Home Screen from Safari's share sheet: it runs as a standalone app, portrait or landscape.
 
-## The loop
+## How it plays
 
-Three tabs, one for each step.
+One screen, one rule, one score.
 
-1. **Course.** The next obstacle, what is in the way, and every kind of chicken that gets past it. All twelve are listed underneath, with what each one takes.
-2. **Breed.** Aimed at that obstacle. It picks the best pair you have, says what each parent has or carries, and gives the chance as one number. A clutch is three eggs: open them and keep one chick. When no pair can do it in one go it names the pair that gets closer, or the Hatchery bird that brings what is missing.
-3. **Send it.** Play as the chick: squeeze, climb, dig, glide, swim, shove, peck, outrun, hide. Every obstacle cleared opens the way to the next.
+1. **The pen** shows the obstacle in the way and the talents that get past it. Tap one bird to send it, or two to see exactly what they would hatch.
+2. **Two halves make a whole.** Seven talents: Tiny, Strong, Leap, Swim, Climb, Dig, Fast. A bird with both halves of a talent can use it; a bird with one can only pass it on. Tiny and Strong are the same gene, so no bird is ever both.
+3. **Four eggs, keep one.** A clutch is a Punnett square dealt out: each gene falls all four ways, once each. Nothing is hidden and there are no percentages.
+4. **Play it.** Be the chicken and get past the obstacle yourself, with a stick, JUMP and PECK. The last few take two talents in one bird, or two birds at once.
+5. **The score is clutches.** Fewer is better. The best one is remembered, and every new flock is different.
 
-Later obstacles ask for two talents in one bird, and some take two chickens: up to three go out together and you swap between them. When the mill wheel turns, the stud book opens at **the last page**: who got past each obstacle and how. Every other way past is still there to find, and finding all of them pays a bonus.
-
-Corn pays for breeding. When it runs low, **Odd jobs** (on the Course page) are short generated courses paid per star, plus a **Daily Job** that is the same for every player, with one scored run and a shareable result.
-
-The first outing coaches the three controls (walk, jump, peck) one at a time, and **How to play** (on the Course page for new players, and in Settings) covers the loop and every control.
-
-## What's in the box
-
-- **A genetics engine** with ~60 loci: Mendelian inheritance with dominant, recessive, blended, additive and epistatic behaviour, plus rare mutations. Locus names are borrowed from real poultry genetics for flavour; the rules are a toy.
-- **Farm abilities derived from the body**, not from a stat sheet: size, strength, pace, jump, reach, glide, swim, beak, grip, dig, crow, nerve and habit. Most are combinations. Big wings don't glide on a heavy body; webbed feet don't swim under fluff; digging claws don't work in feathered boots. Learning those rules is the game, and they are written up as *field notes* when you run into them.
-- **Carried genes**: a chicken can carry a talent without having it, and says so on its card. Pair two carriers and a chick can have it.
-- **71 real chicken breeds**, each with a game genotype and farm genes. Starters and the welcome picks quietly carry the genes the first obstacles need.
-- **The Fowldex**: numbered entries for every chicken you have owned (abilities, carried genes, parents, obstacles cleared), an ability catalogue with silhouettes for undiscovered ones, field notes, breeds, traits and milestones.
-- **Procedural chicken illustrations** drawn from the phenotype, reused as the playable sprite so the chicken you play is the chicken on the card.
-- A **Hatchery** for fresh genes, a **Chicken Show**, upgrades, ancestry trees, mystery eggs hidden on the farm, and a versioned save with backup and import/export.
+After each obstacle two strays turn up and you take one. The pen holds eight. If the last half of something you need is ever let go, a stray brings it back, so no run can get stuck.
 
 ## Development
 
 ```bash
 npm install
 npm run dev        # local dev server
-npm test           # genetics, abilities, save, farm simulation and outing tests (vitest)
+npm test           # genes, runs, saves and every way past every obstacle (vitest)
 npm run build      # type-check + production build into dist/
 npm run e2e        # Playwright end-to-end tests against the built site (iPhone + desktop)
 ```
 
-Tools (the browser ones need the built site served with `npx vite preview --port 4173`):
+Tools:
 
-- `tools/simulate.ts` plays a typical first hour headlessly with the real rules and prints the economy; give it a file path as the third argument to write the final save (`npx vite-node tools/simulate.ts 2 25 mid.json`).
-- `tools/screens.mjs` screenshots every screen at iPhone size from a save (`node tools/screens.mjs shots mid.json mid`).
-- `tools/farmtest.mjs` plays through the first obstacle and an odd job at iPhone size taking screenshots; `tools/playtest.mjs` walks the breeding side.
-- `tools/mutts.ts` renders random many-generation crosses to check the illustrator; `tools/gallery.ts` renders every breed; `tools/icons.mjs` regenerates the app icons from `public/icons/icon.svg`.
+- `tools/bot.ts` plays whole runs with the real rules, thinking ahead and at random, and prints how many clutches each takes (`npx vite-node tools/bot.ts`).
+- `tools/gallery.ts` renders every breed; `tools/icons.mjs` regenerates the app icons from `public/icons/icon.svg`.
 
 ## Assets
 
@@ -61,15 +47,13 @@ Pushes to `main` run tests, build with the `/FOWL-PLAY/` base path and deploy to
 
 ```
 src/
-  core/        seeded RNG, ids
-  data/        breeds, ability genes per breed, traits, names, shows, milestones, economy
-  genetics/    loci, phenotype, traits/rarity, abilities, breeding, resemblance
-  chickens/    chicken model, naming
-  farm/        the playable farm: level data, missions, DOM-free simulation, renderer, sprites, play screen
-  state/       game rules, outing rules, store
-  save/        storage, sanitising, migrations
-  ui/          screens (course, breed, flock, odd jobs, hatchery, fowldex, show), components, illustrator, hatch sequence
+  game/        the game: talents and clutches, birds, the twelve obstacles, a run, the save
+  farm/        the playable course: level data, DOM-free simulation, renderer, sprites, the outing
+  ui/          the pen, choosing one of a few birds, title, end card, pause sheet, talent eggs, illustrator
+  genetics/    how a bird looks: about sixty loci of feathers, combs and colour, inherited and drawn
+  data/        real breeds (for looks) and names
   audio/       tiny synthesised sound effects
+  core/        seeded RNG, ids
 ```
 
-The farm simulation (`src/farm/sim.ts`) is pure and fixed-step: the same chicken and the same inputs always produce the same outing, so every way past every obstacle is covered by headless tests.
+What gets past each obstacle is written once, in `src/game/obstacles.ts`; the pen, the signs on the course and the last card all read it from there. The farm simulation (`src/farm/sim.ts`) is pure and fixed-step, so every way past every obstacle is played through by headless tests, with the birds the pen would let you send.
