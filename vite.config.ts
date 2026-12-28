@@ -18,7 +18,7 @@ export default defineConfig({
       manifest: {
         name: 'Fowl Play',
         short_name: 'Fowl Play',
-        description: 'Every problem has a chicken. Breed it. Become it. Solve the farm.',
+        description: 'Breed the chicken that gets past the obstacle, then play as it. Fewest clutches wins.',
         theme_color: '#f2e8d0',
         background_color: '#f2e8d0',
         display: 'standalone',

@@ -58,6 +58,11 @@ interface ShapeCfg {
 }
 
 function shapeCfg(p: Phenotype): ShapeCfg {
+  const cfg = bodyCfg(p);
+  return p.longLegs ? { ...cfg, legLen: cfg.legLen + 18 } : cfg;
+}
+
+function bodyCfg(p: Phenotype): ShapeCfg {
   const fluff = p.density === 'cloud' ? 1.14 : p.density === 'fluffy' ? 1.07 : p.density === 'sleek' ? 0.94 : 1;
   const silk = p.featherType === 'silkie' || p.featherType === 'sizzle' ? 1.06 : 1;
   const f = fluff * silk;
@@ -245,6 +250,9 @@ function legsSvg(p: Phenotype, cfg: ShapeCfg, bodyFill: string, ink: string, leg
     for (const [tx, ty] of toes) {
       s += `<path d="M${fmt(x)} ${fmt(footY - 2)} l${fmt(tx ?? 0)} ${fmt(ty ?? 0)}" fill="none" stroke="${leg}" stroke-width="3" stroke-linecap="round"/>`;
     }
+    // webs fill the gaps between the toes; a digger's toes end in long dark claws
+    if (p.webbed) s += `<path d="M${fmt(x)} ${fmt(footY - 3)} l-16 1 q3 3 5 3 q3 1 6 2 q6 0 13 -3 z" fill="${leg}" stroke="${legInk}" stroke-width="0.8" stroke-opacity="0.5"/>`;
+    if (p.digger) for (const [tx = 0, ty = 0] of toes.slice(0, 4)) s += `<path d="M${fmt(x + tx)} ${fmt(footY - 2 + ty)} l${tx < 0 ? -5 : 5} 3.5" stroke="#2b2118" stroke-width="2.6" stroke-linecap="round"/>`;
     // hocks / feathering
     if (p.vultureHocks) {
       for (let i = 0; i < 3; i++) s += `<path d="M${fmt(x + 3)} ${fmt(hockY - 2 + i * 3)} l14 ${8 + i * 5}" stroke="${bodyFill}" stroke-width="4" stroke-linecap="round"/><path d="M${fmt(x + 3)} ${fmt(hockY - 2 + i * 3)} l14 ${8 + i * 5}" stroke="${ink}" stroke-width="1" stroke-linecap="round" opacity="0.5"/>`;
@@ -290,6 +298,8 @@ export interface ChickenSvgOptions {
   sprite?: boolean;
   /** Add a CSS class for animation hooks. */
   className?: string;
+  /** A tighter frame, for portraits. Small birds still look small in it. */
+  crop?: boolean;
   /** Draw a soft ground shadow. */
   shadow?: boolean;
 }
@@ -392,7 +402,7 @@ export function chickenSvg(p: Phenotype, seed: number, opts: ChickenSvgOptions =
 
   const defs = `<defs><clipPath id="${clipId}"><ellipse rx="${fmt(cfg.rx)}" ry="${fmt(cfg.ry)}"/></clipPath><linearGradient id="${uid}-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ddc84" stop-opacity="0.45"/><stop offset="0.5" stop-color="#3ddc84" stop-opacity="0"/><stop offset="1" stop-color="#7c4dff" stop-opacity="0.2"/></linearGradient></defs>`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" class="chicken-svg ${opts.className ?? ''}" role="img" aria-label="Illustration of a chicken">${defs}<g transform="translate(${cx} ${groundY}) scale(${fmt(scale)})">${parts.join('')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${opts.crop ? '24 36 192 192' : '0 0 240 240'}" class="chicken-svg ${opts.className ?? ''}" role="img" aria-label="Illustration of a chicken">${defs}<g transform="translate(${cx} ${groundY}) scale(${fmt(scale)})">${parts.join('')}</g></svg>`;
 }
 
 /** A small egg illustration for the incubator and cards. */

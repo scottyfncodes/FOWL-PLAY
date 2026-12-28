@@ -1,4 +1,4 @@
-import type { ChickenView } from '../chickens/chicken';
+import type { Phenotype } from '../genetics/phenotype';
 import { chickenSvg, type Pose } from '../ui/chickenSvg';
 
 /**
@@ -6,7 +6,7 @@ import { chickenSvg, type Pose } from '../ui/chickenSvg';
  * the canvas renderer can draw. Every chicken you play as looks exactly like
  * its card, because it IS its card.
  */
-export type FrameName = 'stand' | 'walk1' | 'walk2' | 'jump' | 'flap' | 'glide' | 'peck' | 'crow' | 'swim' | 'climb1' | 'climb2' | 'hide';
+export type FrameName = 'stand' | 'walk1' | 'walk2' | 'jump' | 'flap' | 'peck' | 'crow' | 'swim' | 'climb1' | 'climb2' | 'hide';
 
 const POSES: Record<FrameName, Pose> = {
   stand: {},
@@ -14,7 +14,6 @@ const POSES: Record<FrameName, Pose> = {
   walk2: { stride: -1 },
   jump: { tuck: true, wingLift: 18 },
   flap: { tuck: true, wingLift: 60 },
-  glide: { tuck: true, wingLift: 42 },
   peck: { peck: true },
   crow: { crow: true, wingLift: 25 },
   swim: { tuck: true, wingLift: 8 },
@@ -76,8 +75,8 @@ function measure(img: HTMLImageElement): { x: number; y: number; w: number; h: n
 const cache = new Map<string, SpriteSet>();
 
 /** Build (or fetch) the frames for a chicken. Frames fill in asynchronously; `ready` flips when all are loaded. */
-export function spritesFor(view: ChickenView): SpriteSet {
-  const key = `${view.chicken.id}:${view.chicken.seed}`;
+export function spritesFor(id: string, seed: number, phenotype: Phenotype): SpriteSet {
+  const key = `${id}:${seed}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const set: SpriteSet = { frames: {}, box: { x: 40, y: 60, w: 160, h: 160 }, ready: false };
@@ -85,7 +84,7 @@ export function spritesFor(view: ChickenView): SpriteSet {
   const names = Object.keys(POSES) as FrameName[];
   let loaded = 0;
   for (const name of names) {
-    const svg = chickenSvg(view.phenotype, view.chicken.seed, { uid: `spr-${name}`, pose: POSES[name], sprite: true, shadow: false })
+    const svg = chickenSvg(phenotype, seed, { uid: `spr-${name}`, pose: POSES[name], sprite: true, shadow: false })
       .replace('<svg ', `<svg width="${SIZE}" height="${SIZE}" `);
     svgToImage(svg)
       .then((img) => {

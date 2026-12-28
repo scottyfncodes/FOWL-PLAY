@@ -127,6 +127,8 @@ export function computeCamera(world: World, viewW: number, viewH: number, prev: 
 }
 
 export class FarmRenderer {
+  /** Point at whichever of two birds is being steered. */
+  marker = true;
   private ctx: CanvasRenderingContext2D;
   private dpr = 1;
   private particles: Particle[] = [];
@@ -151,7 +153,7 @@ export class FarmRenderer {
   // Particles
   // -------------------------------------------------------------------------
 
-  burst(x: number, y: number, kind: 'dust' | 'splash' | 'feathers' | 'dirt' | 'sparkle' | 'corn' | 'notes', n = 10) {
+  burst(x: number, y: number, kind: 'dust' | 'splash' | 'feathers' | 'dirt' | 'sparkle' | 'notes', n = 10) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 40 + Math.random() * 120;
@@ -182,11 +184,6 @@ export class FarmRenderer {
           base.color = PAL.brass;
           base.gravity = -20;
           base.max = 0.8;
-          break;
-        case 'corn':
-          base.color = PAL.corn;
-          base.gravity = 500;
-          base.size = 2.5;
           break;
         case 'notes':
           base.kind = 'text';
@@ -247,14 +244,11 @@ export class FarmRenderer {
         case 'door': if (visible(e)) this.drawDoor(e, world); break;
         case 'board': if (visible(e)) this.drawBoard(e); break;
         case 'plate': if (visible(e)) this.drawPlate(e); break;
-        case 'dig': if (visible(e)) this.drawDig(e, world); break;
+        case 'dig': if (visible(e)) this.drawDig(e); break;
         case 'climb': if (visible(e)) this.drawClimb(e); break;
         case 'crate': if (visible(e)) this.drawCrate(e); break;
         case 'target': if (visible(e)) this.drawTarget(e, world); break;
         case 'checkpoint': if (visible({ x: e.x - 20, y: e.y - 40, w: 40, h: 40 })) this.drawCheckpoint(e, world); break;
-        case 'corn': if (!e.taken && visible({ x: e.x - 10, y: e.y - 10, w: 20, h: 20 })) this.drawCorn(e); break;
-        case 'egg': if (!e.taken && visible({ x: e.x - 20, y: e.y - 30, w: 40, h: 30 })) this.drawEgg(e); break;
-        case 'crows': if (visible({ x: e.x - 100, y: e.y - 200, w: e.w + 200, h: e.h + 200 })) this.drawCrows(e, world); break;
         default: break;
       }
     }
@@ -266,7 +260,7 @@ export class FarmRenderer {
     this.drawNotices();
 
     // The chickens waiting about first, then the one in control on top of them.
-    const party = world.members.length > 1;
+    const party = this.marker && world.members.length > 1;
     world.members.forEach((m, i) => {
       if (i !== world.active && flock[i]) this.drawChicken(world, m.body, flock[i]!.sprites, flock[i]!.state, false, party);
     });
@@ -390,18 +384,8 @@ export class FarmRenderer {
         ctx.fillRect(x - 2.5, ty - 10, 5, 12);
       }
     }
-    // Back fence along the yard, behind everything (parallax 0.85). The paddock has posts and rails instead.
-    if (theme === 'paddock') {
-      const par = 0.85;
-      const off = cam.x * (1 - par);
-      const x0 = cam.x - 80;
-      const x1 = cam.x + cam.viewW / cam.scale + 80;
-      const start = Math.floor((x0 + off) / 120) * 120;
-      ctx.fillStyle = 'rgba(122, 94, 62, 0.55)';
-      ctx.fillRect(x0, horizon - 34, x1 - x0, 3);
-      ctx.fillRect(x0, horizon - 20, x1 - x0, 3);
-      for (let wx = start; wx <= x1 + off; wx += 120) ctx.fillRect(wx - off, horizon - 42, 5, 42);
-    } else {
+    // Back fence along the yard, behind everything (parallax 0.85).
+    {
       const par = 0.85;
       const off = cam.x * (1 - par);
       const x0 = cam.x - 80;
@@ -500,7 +484,6 @@ export class FarmRenderer {
 
   private drawSolid(e: Extract<Entity, { kind: 'solid' }>, world: World) {
     if (e.ifFlag && !world.flags.has(e.ifFlag)) return;
-    if (e.unlessFlag && world.flags.has(e.unlessFlag)) return;
     const ctx = this.ctx;
     switch (e.decor) {
       case 'grass': {
@@ -788,19 +771,17 @@ export class FarmRenderer {
       ctx.fillRect(e.x + e.w - 2, e.y + e.h - 4, 12, 3);
       return;
     }
-    const wobble = e.hp < e.maxHp ? (e.maxHp - e.hp) * 1.5 : 0;
-    this.box(e.x - wobble, e.y, e.w + wobble * 2, e.h, PAL.wood, true, 1);
+    this.box(e.x, e.y, e.w, e.h, PAL.wood, true, 1);
     ctx.fillStyle = INK;
     ctx.fillRect(e.x + 3, e.y + 4, 2, 2);
     ctx.fillRect(e.x + e.w - 5, e.y + e.h - 6, 2, 2);
-    if (e.hp < e.maxHp) {
-      this.ink(1);
-      ctx.beginPath();
-      ctx.moveTo(e.x + 4, e.y + 2);
-      ctx.lineTo(e.x + e.w / 2, e.y + e.h / 2);
-      ctx.lineTo(e.x + e.w - 4, e.y + e.h - 2);
-      ctx.stroke();
-    }
+    // Cracked already: this is the weak one.
+    this.ink(1);
+    ctx.beginPath();
+    ctx.moveTo(e.x + 4, e.y + 2);
+    ctx.lineTo(e.x + e.w / 2, e.y + e.h / 2);
+    ctx.lineTo(e.x + e.w - 4, e.y + e.h - 2);
+    ctx.stroke();
   }
 
   private drawPlate(e: Extract<Entity, { kind: 'plate' }>) {
@@ -813,8 +794,7 @@ export class FarmRenderer {
     ctx.fill();
   }
 
-  private drawDig(e: Extract<Entity, { kind: 'dig' }>, world: World) {
-    if (e.hiddenFlag && !world.flags.has(e.hiddenFlag)) return;
+  private drawDig(e: Extract<Entity, { kind: 'dig' }>) {
     const ctx = this.ctx;
     ctx.fillStyle = PAL.dirtDark;
     ctx.beginPath();
@@ -997,44 +977,6 @@ export class FarmRenderer {
     ctx.stroke();
   }
 
-  private drawCorn(e: Extract<Entity, { kind: 'corn' }>) {
-    const ctx = this.ctx;
-    const bob = Math.sin(this.time * 4 + e.x) * 2;
-    ctx.fillStyle = PAL.corn;
-    ctx.beginPath();
-    ctx.ellipse(e.x, e.y + bob, 4.5, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    this.ink(1);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.beginPath();
-    ctx.arc(e.x - 1.5, e.y - 2 + bob, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  private drawEgg(e: Extract<Entity, { kind: 'egg' }>) {
-    const ctx = this.ctx;
-    ctx.fillStyle = '#c9a56a';
-    ctx.beginPath();
-    ctx.ellipse(e.x, e.y - 3, 16, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e7f0f2';
-    ctx.beginPath();
-    ctx.ellipse(e.x, e.y - 12, 8, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    this.ink(1.2);
-    ctx.stroke();
-    ctx.fillStyle = PAL.brass;
-    const s = 3 + Math.sin(this.time * 5) * 1;
-    ctx.beginPath();
-    ctx.moveTo(e.x + 14, e.y - 26 - s);
-    ctx.lineTo(e.x + 16, e.y - 22);
-    ctx.lineTo(e.x + 14 + s, e.y - 20);
-    ctx.lineTo(e.x + 12, e.y - 22);
-    ctx.closePath();
-    ctx.fill();
-  }
-
   private drawBush(e: Extract<Entity, { kind: 'bush' }>) {
     const ctx = this.ctx;
     ctx.fillStyle = PAL.hedge;
@@ -1049,57 +991,12 @@ export class FarmRenderer {
     ctx.stroke();
   }
 
-  private drawCrows(e: Extract<Entity, { kind: 'crows' }>, world: World) {
-    const air = e.airTime > 0;
-    for (let i = 0; i < e.count; i++) {
-      const bx = e.x + 14 + (i * (e.w - 28)) / Math.max(1, e.count - 1);
-      let by = e.y + e.h - 6;
-      let flap = 0;
-      if (e.fled) {
-        const t = Math.min(1, (2 - e.airTime) / 2 + 0.2);
-        by -= 60 + t * 220 + i * 12;
-        flap = Math.sin(this.time * 18 + i) * 6;
-        const fx = bx + t * 260 + i * 20;
-        this.drawBird(fx, by, flap, 1);
-        continue;
-      }
-      if (air) {
-        by -= 40 + Math.sin(this.time * 6 + i) * 10 + (2 - e.airTime) * 10;
-        flap = Math.sin(this.time * 16 + i) * 6;
-      }
-      this.drawBird(bx, by, flap, world.chicken.x > bx ? 1 : -1);
-    }
-  }
-
-  private drawBird(x: number, y: number, flap: number, facing: 1 | -1) {
-    const ctx = this.ctx;
-    ctx.fillStyle = PAL.crow;
-    ctx.beginPath();
-    ctx.ellipse(x, y, 8, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x + facing * 7, y - 3, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e0b04c';
-    ctx.beginPath();
-    ctx.moveTo(x + facing * 10, y - 3);
-    ctx.lineTo(x + facing * 15, y - 2);
-    ctx.lineTo(x + facing * 10, y - 1);
-    ctx.fill();
-    ctx.strokeStyle = PAL.crow;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(x - 2, y - 2);
-    ctx.lineTo(x - facing * 6, y - 8 - flap);
-    ctx.stroke();
-  }
-
   private drawFox(e: Extract<Entity, { kind: 'fox' }>, world: World) {
     const ctx = this.ctx;
     const x = e.x;
     const y = e.y;
     const f = e.facing;
-    const asleep = e.state === 'asleep' || (e.state === 'sulk' && Math.abs(e.x - (e.maxX + 30)) < 10);
+    const asleep = e.state === 'asleep';
     const running = e.state === 'chase';
     ctx.save();
     ctx.translate(x, y);
@@ -1648,12 +1545,6 @@ export class FarmRenderer {
       ctx.fill();
     }
     const height = c.h * 1.35;
-    if (c.frozen > 0) {
-      ctx.fillStyle = INK;
-      ctx.font = 'bold 16px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('!', c.x, c.y - c.h - 18);
-    }
     drawSprite(ctx, sprites, s.frame, { x: c.x, y: c.y + (c.swimming ? 6 : 0), height, facing: c.facing, rot: s.rot, squashX: s.squashX, squashY: s.squashY, alpha: s.alpha });
     if (party && active) {
       // An ink caret over whoever you are steering, bobbing gently.
@@ -1680,7 +1571,7 @@ export class FarmRenderer {
     let best = GROUND_Y + 200;
     for (const e of world.entities) {
       if (e.kind !== 'solid' && e.kind !== 'crate' && e.kind !== 'door') continue;
-      if (e.kind === 'solid' && ((e.ifFlag && !world.flags.has(e.ifFlag)) || (e.unlessFlag && world.flags.has(e.unlessFlag)))) continue;
+      if (e.kind === 'solid' && e.ifFlag && !world.flags.has(e.ifFlag)) continue;
       if (e.kind === 'door' && world.doorOpen(e)) continue;
       if (c.x >= e.x && c.x <= e.x + e.w && e.y >= c.y - 1 && e.y < best) best = e.y;
     }

@@ -31,7 +31,7 @@ export function coachText(step: CoachStep, keys: boolean): string {
     case 'walk':
       return keys ? 'Hold → or D to walk right.' : 'Put your thumb on the left and slide right to walk.';
     case 'jump':
-      return keys ? 'Press Space to jump up onto the crate. Hold it to flap higher.' : 'Tap JUMP to hop up onto the crate. Hold it to flap higher.';
+      return keys ? 'Press Space to jump up onto the crate.' : 'Tap JUMP to hop up onto the crate.';
     case 'turn':
       return 'You are up. Now face the sack.';
     case 'peck':

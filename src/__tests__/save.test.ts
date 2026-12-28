@@ -1,139 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { BACKUP_KEY, MIGRATIONS, SAVE_KEY, clearSave, decodeSave, encodeSave, loadState, migrate, saveState } from '../save/storage';
-import { breed, buyOffer, canBreed, enterShow, freshState, hatch, pickSecondChicken, startNewGame, coopChickens, sendToMeadow, bringBack } from '../state/game';
-import { NEST_SLOTS, STARTING_CORN } from '../data/economy';
-import { SAVE_VERSION } from '../state/types';
-import { BREEDS } from '../data/breeds';
+import { OBSTACLES, openedBefore } from '../game/obstacles';
+import { breed, clear, newRun } from '../game/run';
+import { emptySave, parseSave } from '../game/save';
 
-class MemStorage implements Storage {
-  private m = new Map<string, string>();
-  get length() { return this.m.size; }
-  clear() { this.m.clear(); }
-  getItem(k: string) { return this.m.get(k) ?? null; }
-  key(i: number) { return [...this.m.keys()][i] ?? null; }
-  removeItem(k: string) { this.m.delete(k); }
-  setItem(k: string, v: string) { this.m.set(k, v); }
-}
+const round = (v: unknown) => parseSave(JSON.stringify(v));
 
-describe('save system', () => {
-  it('round-trips a full game state', () => {
-    const s = startNewGame(1);
-    pickSecondChicken(s, s.hatchery.offers[0]!.id);
-    const [a, b] = coopChickens(s);
-    const egg = breed(s, a!, b!, 77)!;
-    hatch(s, egg.id);
-    const storage = new MemStorage();
-    expect(saveState(storage, s)).toBe(true);
-    const loaded = loadState(storage, freshState).state!;
-    expect(loaded.chickens.map((c) => c.id)).toEqual(s.chickens.map((c) => c.id));
-    expect(loaded.chickens[2]!.genotype).toEqual(s.chickens[2]!.genotype);
-    expect(loaded.corn).toBe(s.corn);
-    expect(loaded.discoveredTraits).toEqual(s.discoveredTraits);
-    expect(loaded.history.length).toBe(1);
+describe('the save', () => {
+  it('comes back exactly as it went in, eggs in the nest and all', () => {
+    const run = newRun(true, 5);
+    clear(run, 'breakfast', 'peck', [run.birds[0]!]);
+    breed(run, run.birds[0]!, run.birds[1]!, 9);
+    const save = { run, best: 14, sound: false };
+    expect(round(save)).toEqual(save);
   });
-  it('keeps a backup and restores from it when the primary is corrupt', () => {
-    const storage = new MemStorage();
-    const s = startNewGame(2);
-    saveState(storage, s);
-    s.corn = 999;
-    saveState(storage, s);
-    expect(storage.getItem(BACKUP_KEY)).not.toBeNull();
-    storage.setItem(SAVE_KEY, '{not json');
-    const r = loadState(storage, freshState);
-    expect(r.state).not.toBeNull();
-    expect(r.note).toMatch(/backup/);
-    expect(r.state!.corn).toBe(STARTING_CORN);
-    clearSave(storage);
-    expect(loadState(storage, freshState).state).toBeNull();
+
+  it('nothing, nonsense and other games are an empty save, never a crash', () => {
+    for (const text of [null, '', '{', '[]', '7', '"x"', 'null', '{"run":{"birds":"no"}}', '{"version":9,"corn":512}']) expect(parseSave(text)).toEqual(emptySave());
   });
-  it('sanitises malformed data instead of crashing', () => {
-    const bad = JSON.stringify({ app: 'fowl-play', version: 1, state: { chickens: [{ id: 'x', genotype: { base: ['E', 'zzz'] }, name: 5 }, null, 42, { id: 'x' }], corn: 'nope', eggs: [{ child: null }, 'egg'], discoveredTraits: { 'col.black': 'yes' }, upgrades: { coop: -3 } } });
-    const s = decodeSave(bad, freshState)!;
-    expect(s.chickens.length).toBe(1);
-    expect(s.chickens[0]!.name).toBe('Unnamed');
-    expect(s.chickens[0]!.genotype.base).toEqual(['eb', 'eb']);
-    expect(s.corn).toBe(STARTING_CORN);
-    expect(s.eggs).toEqual([]);
-    expect(s.discoveredTraits).toEqual({});
-    expect(s.upgrades).toEqual({});
-    expect(decodeSave('null', freshState)).toBeNull();
-    expect(decodeSave('{"app":"other"}', freshState)).toBeNull();
-    expect(() => decodeSave(JSON.stringify({ app: 'fowl-play', version: SAVE_VERSION + 5, state: {} }), freshState)).toThrow();
+
+  it('drops birds that make no sense, and a run too small to breed', () => {
+    const run = newRun(true, 5) as any;
+    run.birds[0].genes.leap = ['swim', '-'];
+    expect(round({ run, best: null, sound: true }).run!.birds).toHaveLength(2);
+    run.birds[1].seed = 'x';
+    expect(round({ run, best: 3, sound: true })).toEqual({ run: null, best: 3, sound: true });
   });
-  it('has a migration chain that covers every version below the current one', () => {
-    expect(MIGRATIONS.length).toBe(SAVE_VERSION - 1);
-    expect(migrate({ a: 1 }, SAVE_VERSION)).toEqual({ a: 1 });
-    expect(() => migrate({}, 0)).toThrow();
+
+  it('keeps only the part of the course cleared in order, and refuses silly scores', () => {
+    const run = newRun(true, 5) as any;
+    run.cleared = [{ id: 'breakfast', method: 'peck', birds: [] }, { id: 'mill', method: 'tiny', birds: [] }];
+    expect(round({ run }).run!.cleared.map((c) => c.id)).toEqual(['breakfast']);
+    for (const best of [-1, 2.5, '9', null]) expect(round({ best }).best).toBeNull();
   });
-  it('never duplicates an egg child that already hatched', () => {
-    const s = startNewGame(3);
-    pickSecondChicken(s, s.hatchery.offers[0]!.id);
-    const [a, b] = coopChickens(s);
-    const egg = breed(s, a!, b!, 5)!;
-    const snapshot = JSON.parse(encodeSave(s));
-    hatch(s, egg.id);
-    // Simulate a save that somehow contains both the hatched chicken and the egg.
-    snapshot.state.chickens = s.chickens;
-    expect(snapshot.state.eggs[0].chicks.length).toBe(3);
-    const loaded = decodeSave(JSON.stringify(snapshot), freshState)!;
-    // the two that were not kept may still be there, the one that hatched may not
-    expect(loaded.eggs.flatMap((e) => e.chicks.map((c) => c.id))).not.toContain(egg.chicks[0]!.id);
-    expect(new Set(loaded.chickens.map((c) => c.id)).size).toBe(loaded.chickens.length);
+
+  it('two copies of one bird are one bird', () => {
+    const run = newRun(true, 5);
+    run.birds.push(run.birds[0]!);
+    expect(round({ run }).run!.birds).toHaveLength(3);
   });
 });
 
-describe('game rules', () => {
-  it('new game gives one chicken and three welcome offers', () => {
-    const s = startNewGame(9);
-    expect(s.chickens.length).toBe(1);
-    expect(s.hatchery.offers.length).toBe(3);
-    expect(s.onboarding).toBe('pickSecond');
-    expect(s.corn).toBe(STARTING_CORN);
-  });
-  it('enforces coop and nest capacity', () => {
-    const s = startNewGame(4);
-    pickSecondChicken(s, s.hatchery.offers[0]!.id);
-    const [a, b] = coopChickens(s);
-    s.corn = 1000;
-    expect(canBreed(s, a!, a!).ok).toBe(false);
-    for (let i = 0; i < NEST_SLOTS; i++) expect(breed(s, a!, b!, i + 1)).not.toBeNull();
-    expect(breed(s, a!, b!, 99)).toBeNull(); // nest full
-    for (const e of [...s.eggs]) hatch(s, e.id);
-    for (let i = 0; i < 10; i++) {
-      const e = breed(s, a!, b!, 10 + i);
-      if (e) hatch(s, e.id);
-    }
-    expect(coopChickens(s).length).toBe(8);
-    expect(canBreed(s, a!, b!).ok).toBe(false);
-    expect(sendToMeadow(s, coopChickens(s)[7]!.id)).toBe(true);
-    expect(canBreed(s, a!, b!).ok).toBe(true);
-    expect(bringBack(s, s.chickens.find((c) => c.status === 'meadow')!.id).ok).toBe(true);
-  });
-  it('hatchery purchases cost corn, respect capacity and replace the offer', () => {
-    const s = startNewGame(5);
-    pickSecondChicken(s, s.hatchery.offers[0]!.id);
-    expect(s.hatchery.offers.length).toBe(4);
-    s.corn = 0;
-    const offer = s.hatchery.offers[0]!;
-    expect(buyOffer(s, offer.id).ok).toBe(false);
-    s.corn = 1000;
-    const r = buyOffer(s, offer.id);
-    expect(r.ok).toBe(true);
-    expect(s.corn).toBe(1000 - offer.price + (r.ok ? r.result.report.corn : 0));
-    expect(s.hatchery.offers.find((o) => o.id === offer.id)).toBeUndefined();
-    expect(s.hatchery.offers.length).toBe(4);
-  });
-  it('show entries are deterministic and reward improvement', () => {
-    const s = startNewGame(6);
-    const c = s.chickens[0]!;
-    const r1 = enterShow(s, 'mostRidiculous', c.id)!;
-    const r2 = enterShow(s, 'mostRidiculous', c.id)!;
-    expect(r1.score).toBe(r2.score);
-    expect(r2.improved).toBe(false);
-    expect(r2.corn).toBe(0);
-  });
-  it('the catalogue has no duplicate breed names ignoring case and punctuation', () => {
-    const norm = BREEDS.map((b) => b.name.toLowerCase().replace(/[^a-z]/g, ''));
-    expect(new Set(norm).size).toBe(norm.length);
+describe('the course so far', () => {
+  it('every obstacle leaves something open behind it for the next', () => {
+    for (const o of OBSTACLES) expect(o.opens.length, o.id).toBeGreaterThan(0);
+    expect(openedBefore(OBSTACLES[0]!)).toEqual([]);
+    expect(openedBefore(OBSTACLES[2]!)).toEqual(['breakfast', 'gardenGate']);
   });
 });
