@@ -1,11 +1,13 @@
+import type { Talent } from '../game/genes';
+
 /**
- * Farm world data. Everything here is plain data so the level can be
- * authored in one file, simulated without a DOM, and drawn by the renderer.
- * Coordinates are world pixels; y grows downward; the main ground surface is
- * at GROUND_Y.
+ * A stage is one screen of world: everything in it, from the birds to the corn,
+ * is always in view. It is plain data, so it can be authored in one file,
+ * simulated without a DOM, and drawn by the renderer. Units are world pixels;
+ * y grows downward.
  */
-export const GROUND_Y = 500;
-export const WORLD_H = 600;
+export const STAGE_W = 480;
+export const STAGE_H = 340;
 export const GRAVITY = 1500;
 
 export interface Rect {
@@ -14,234 +16,176 @@ export interface Rect {
   w: number;
   h: number;
 }
+export interface Point {
+  x: number;
+  y: number;
+}
 
-export type Decor =
-  | 'grass'
-  | 'dirt'
-  | 'wood'
-  | 'stone'
-  | 'hedge'
-  | 'barn'
-  | 'barnInside'
-  | 'house'
-  | 'porch'
-  | 'roof'
-  | 'crate'
-  | 'plank'
-  | 'branch'
-  | 'trunk'
-  | 'fence'
-  | 'underground'
-  | 'invisible';
-
+/** Ground, walls and ledges. `none` is drawn by the stage's own scenery. */
 export interface Solid extends Rect {
   kind: 'solid';
-  id?: string;
-  /** Can be jumped through from below and landed on from above. */
+  look: 'turf' | 'rock' | 'bed' | 'bale' | 'plank' | 'none';
+  /** Jumped through from below, landed on from above. */
   oneWay?: boolean;
-  decor: Decor;
-  /** Present only while this flag is set (e.g. the pond plank). */
-  ifFlag?: string;
-  /** Present only while this flag is NOT set (e.g. the cover over a hidden hole). */
 }
 
-/** A low opening. Passable only by chickens up to `maxWeight`; solid otherwise. */
-export interface Gap extends Rect {
-  kind: 'gap';
-  id: string;
-  maxWeight: number;
-  /** Route recorded when a chicken passes through. */
-  route?: { mission: string; method: string };
-  /** Invisible and solid until this flag is set (used for hidden tunnels). */
-  ifFlag?: string;
-  /** Cosmetic: drawn as a pipe rather than a hole. */
-  pipe?: boolean;
-  /** Once this flag is set (e.g. a board broken above it) the opening is bigger. */
-  openFlag?: string;
-  openMaxWeight?: number;
-}
+/*
+ * One talent, one material. Whatever the stage, ivy is what a climber climbs,
+ * soft soil is where a digger digs, and so on, so a picture says who gets past.
+ */
 
+/** Climb. */
+export interface Ivy extends Rect {
+  kind: 'ivy';
+  route?: string;
+  /** Which way it hops off at the top. */
+  off: 1 | -1;
+}
+/** Dig: a patch of soft soil, and the seam of it that runs to where the digger comes up. */
+export interface Soil extends Rect {
+  kind: 'soil';
+  route?: string;
+  path: Point[];
+  /** How far along it somebody has dug. */
+  dug: number;
+}
+/** Tiny: a little arch. */
+export interface Hole extends Rect {
+  kind: 'hole';
+  route?: string;
+}
+/** Tiny: lily pads carry a tiny bird and duck out from under any other. */
+export interface Pad extends Rect {
+  kind: 'pad';
+  route?: string;
+  /** How far under it is, 0 to 1. */
+  dip: number;
+}
+/** Swim. A tank fills while the wheel is run. */
 export interface Water extends Rect {
   kind: 'water';
-  id: string;
-  deep: boolean;
-  /** Where a floundering chicken is put back on land (near bank / far bank). */
-  shore: { x: number; y: number };
-  shore2?: { x: number; y: number };
-  route?: { mission: string; method: string };
-  /** The water drains away while any of these flags is set. */
-  dryFlags?: string[];
-  /** Fast water: even a swimmer is swept off its feet. */
-  rapids?: boolean;
+  route?: string;
+  tank?: { min: number; max: number };
 }
-
-export interface Crate extends Rect {
-  kind: 'crate';
-  id: string;
-  /** Strength needed to shove it. */
-  weight: number;
-  vx: number;
+/** Strong: a cow or a boulder. A cow lets a tiny bird walk under her. */
+export interface Load extends Rect {
+  kind: 'load';
+  look: 'cow' | 'boulder';
+  route?: string;
+  /** Room under the belly. */
+  under?: number;
+  underRoute?: string;
+  /** Pushed past here it goes on by itself. */
+  goesAt: number;
+  state: 'still' | 'going' | 'gone';
   vy: number;
-  onGround: boolean;
+  rot: number;
 }
-
+/** What the boulder is for. */
+export interface Wall extends Rect {
+  kind: 'wall';
+  route?: string;
+  down: boolean;
+}
+/** Fast: loose boards that drop once they are trodden on. */
 export interface Board extends Rect {
   kind: 'board';
-  id: string;
-  /** Strength that breaks it by shoving. */
-  strength: number;
-  broken: boolean;
-  route?: { mission: string; method: string };
-  /** Flags set when broken (e.g. to unlock a gap beneath it). */
-  sets?: string[];
+  /** Seconds since it was stepped on; null while it holds. */
+  trod: number | null;
 }
-
-export interface Plate extends Rect {
-  kind: 'plate';
-  id: string;
-  needWeight: number;
-  pressed: boolean;
-  sets: string[];
-  /** Springs back up when the weight comes off, closing what it opened. Its flags should start with 'held:'. */
-  hold?: boolean;
-  /** On the bottom of deep water: only a single swimmer treading water above it (or a sunk crate) weighs on it. */
-  sunken?: boolean;
-  mission?: { id: string; method: string };
-}
-
-export interface Door extends Rect {
-  kind: 'door';
-  id: string;
-  /** Flag that opens it. */
-  flag: string;
-  /** A second flag that also opens it (a gate held open now, bolted open for good later). */
-  altFlag?: string;
-  decor: Decor;
-}
-
-/** Something to peck: a bolt, latch, rope, sack, bell. */
-export interface Target extends Rect {
-  kind: 'target';
-  id: string;
-  label: string;
-  /** Pecks needed. */
-  pecks: number;
-  done: boolean;
-  sets: string[];
-  mission?: { id: string; method?: string };
-  /** Cosmetic type for the renderer. */
-  look: 'bolt' | 'latch' | 'rope' | 'sack' | 'bell' | 'lever';
-  /** Only usable once this flag is set. */
-  ifFlag?: string;
-}
-
-export interface DigSpot extends Rect {
-  kind: 'dig';
-  id: string;
-  to: { x: number; y: number };
-  route?: { mission: string; method: string };
-}
-
-export interface Climbable extends Rect {
-  kind: 'climb';
-  id: string;
-  decor: 'post' | 'trunk' | 'wall' | 'ladder' | 'trellis';
-  route?: { mission: string; method: string };
-}
-
+/** Fast: he wakes, and only a fast bird is gone by then. */
 export interface Fox {
   kind: 'fox';
-  id: string;
   x: number;
   y: number;
-  minX: number;
-  maxX: number;
+  home: number;
   facing: 1 | -1;
-  state: 'patrol' | 'chase' | 'return' | 'asleep' | 'doze' | 'stir';
+  state: 'doze' | 'stir' | 'chase' | 'return' | 'sulk';
   timer: number;
-  /** Time spent wanting to turn around; foxes take a moment. */
-  turn: number;
-  sight: number;
-  patrolSpeed: number;
-  chaseSpeed: number;
-  /** Set once the mission is solved: the fox sleeps. */
-  sleepFlag: string;
-  mission: string;
-  /** Pounces: jumping over this fox does not work. */
-  pounce?: boolean;
-  /** Dozes at its post instead of patrolling, and wakes for anything it notices on either side. */
-  dozer?: boolean;
-  /** Where a dozing fox goes back to, and which way it lies. */
-  home?: number;
-  dozeFacing?: 1 | -1;
 }
-
-export interface Bush extends Rect {
-  kind: 'bush';
-  id: string;
+/** Leap over them or be strong enough to burst them. */
+export interface Pumpkins {
+  kind: 'pumpkins';
+  route?: string;
+  r: number;
+  /** Rolls off this ledge, drops to the floor, and bursts at `stopX`. */
+  ledge: Point;
+  floor: number;
+  stopX: number;
+  every: number;
+  clock: number;
+  live: { x: number; y: number; vy: number; rot: number }[];
 }
-
-export interface Checkpoint {
-  kind: 'checkpoint';
-  id: string;
+/** Two birds: one stands on the low end, a strong one lands on the high end. */
+export interface Seesaw {
+  kind: 'seesaw';
+  route?: string;
   x: number;
   y: number;
+  half: number;
+  lift: number;
+  /** 1 while the left end is up, -1 while a strong bird holds it down. */
+  tilt: 1 | -1;
+  /** Where a tiny bird comes down. */
+  to: Point;
+}
+/** Two birds: a fast one keeps the wheel turning while the other works. */
+export interface Wheel {
+  kind: 'wheel';
+  route?: string;
+  x: number;
+  y: number;
+  r: number;
+  spin: number;
+  rot: number;
+}
+/** The way out of every stage. Touch it and the stage is done. */
+export interface Cob extends Point {
+  kind: 'cob';
+  taken: boolean;
 }
 
-export interface Zone extends Rect {
-  kind: 'zone';
-  id: string;
-  /** Route recorded when entered (first route recorded for a mission wins). */
-  route: { mission: string; method: string };
-  /** Only triggers while the chicken is standing on something. */
-  onGroundOnly?: boolean;
+export type Entity = Solid | Ivy | Soil | Hole | Pad | Water | Load | Wall | Board | Fox | Pumpkins | Seesaw | Wheel | Cob;
+
+/** A talent's egg, posted beside the material it works on. */
+export interface Sign extends Point {
+  talent: Talent;
+  /** Pinned to a wall instead of stood on a stake. */
+  pinned?: boolean;
 }
 
-export type Entity = Solid | Gap | Water | Crate | Board | Plate | Door | Target | DigSpot | Climbable | Fox | Bush | Checkpoint | Zone;
-
-export interface LevelDef {
+export interface Stage {
   id: string;
-  name: string;
-  /** Which backdrop to paint. */
-  theme?: 'farm' | 'woods';
-  width: number;
-  spawn: { x: number; y: number };
+  /** Where each bird starts. */
+  spawn: Point[];
   entities: Entity[];
-  /** Background props for the renderer only. */
-  props: Prop[];
+  signs: Sign[];
+  /** The way recorded when nothing the bird touched says otherwise. */
+  open: string;
 }
-
-export interface Prop {
-  type: 'tree' | 'coop' | 'barnFront' | 'house' | 'bed' | 'scarecrow' | 'sign' | 'bush' | 'flowers' | 'rocks' | 'den' | 'well' | 'hay' | 'pondBed' | 'cloud' | 'mill';
-  x: number;
-  y: number;
-  w?: number;
-  h?: number;
-  text?: string;
-  variant?: number;
-}
-
-// ---------------------------------------------------------------------------
-// Input & events
-// ---------------------------------------------------------------------------
 
 export interface Input {
   left: boolean;
   right: boolean;
+  /** Climb. */
   up: boolean;
+  /** Dig. */
   down: boolean;
   /** Jump held. */
   jump: boolean;
   /** Jump pressed this tick. */
   jumpPressed: boolean;
-  /** Peck / interact pressed this tick. */
-  action: boolean;
 }
 
-export const NO_INPUT: Input = { left: false, right: false, up: false, down: false, jump: false, jumpPressed: false, action: false };
+export const NO_INPUT: Input = { left: false, right: false, up: false, down: false, jump: false, jumpPressed: false };
+
+export type Sound = 'jump' | 'splash' | 'land' | 'push' | 'dig' | 'fox' | 'pop' | 'moo' | 'smash' | 'boing' | 'pad' | 'creak';
 
 export type WorldEvent =
-  | { type: 'missionSolved'; mission: string; method: string }
-  | { type: 'caught' }
-  | { type: 'flounder' }
-  | { type: 'sfx'; name: 'jump' | 'peck' | 'crack' | 'splash' | 'crow' | 'land' | 'push' | 'dig' | 'fox' | 'bell' | 'unlock' };
+  | { type: 'solved'; method: string }
+  | { type: 'oops'; how: 'caught' | 'splash' | 'bowled' }
+  /** Something burst here. */
+  | { type: 'burst'; what: 'pumpkin' | 'rock' | 'dirt'; x: number; y: number }
+  /** Control passed to another bird without being asked for. */
+  | { type: 'swapped' }
+  | { type: 'sfx'; name: Sound };

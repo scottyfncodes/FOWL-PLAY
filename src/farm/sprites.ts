@@ -6,7 +6,7 @@ import { chickenSvg, type Pose } from '../ui/chickenSvg';
  * the canvas renderer can draw. Every chicken you play as looks exactly like
  * its card, because it IS its card.
  */
-export type FrameName = 'stand' | 'walk1' | 'walk2' | 'jump' | 'flap' | 'peck' | 'crow' | 'swim' | 'climb1' | 'climb2' | 'hide';
+export type FrameName = 'stand' | 'walk1' | 'walk2' | 'jump' | 'flap' | 'peck' | 'crow' | 'swim' | 'climb1' | 'climb2';
 
 const POSES: Record<FrameName, Pose> = {
   stand: {},
@@ -19,7 +19,6 @@ const POSES: Record<FrameName, Pose> = {
   swim: { tuck: true, wingLift: 8 },
   climb1: { stride: 1, wingLift: 30 },
   climb2: { stride: -1, wingLift: 30 },
-  hide: { tuck: true },
 };
 
 export interface SpriteSet {
@@ -112,7 +111,6 @@ export interface DrawOpts {
   rot?: number;
   squashX?: number;
   squashY?: number;
-  alpha?: number;
 }
 
 export function drawSprite(ctx: CanvasRenderingContext2D, set: SpriteSet, frame: FrameName, o: DrawOpts) {
@@ -122,7 +120,6 @@ export function drawSprite(ctx: CanvasRenderingContext2D, set: SpriteSet, frame:
   const scale = o.height / box.h;
   ctx.save();
   ctx.translate(o.x, o.y);
-  if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
   // The illustration faces left; flip for right.
   ctx.scale(o.facing === 1 ? -1 : 1, 1);
   if (o.rot) ctx.rotate(o.rot * (o.facing === 1 ? 1 : -1));

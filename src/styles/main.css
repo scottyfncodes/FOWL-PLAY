@@ -210,32 +210,33 @@ p { margin: 0; }
 /* touch-action is not inherited: the labels inside the pads need it too. */
 .farm-controls *, .farm-canvas { touch-action: none; }
 .farm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.farm-hud { position: absolute; left: 0; right: 0; top: 0; padding: calc(var(--safe-t) + 8px) calc(var(--safe-r) + 10px) 0 calc(var(--safe-l) + 10px); pointer-events: none; z-index: 3; }
-.farm-hud-row { display: flex; align-items: center; gap: 6px; }
+/* One row over the picture: where you are, what to do, and a way out. On a phone the words drop to a line of their own. */
+.farm-hud { position: absolute; left: 0; right: 0; top: 0; padding: calc(var(--safe-t) + 8px) calc(var(--safe-r) + 10px) 6px calc(var(--safe-l) + 10px); pointer-events: none; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .farm-chip {
   pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: var(--radius);
   background: rgba(251, 246, 233, 0.94); border: 1.5px solid var(--ink); font-weight: 700; font-size: 14px; color: var(--ink);
   box-shadow: 0 2px 0 var(--ink); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
 }
-.farm-chip.mission { display: block; line-height: 33px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.farm-chip.mission { display: block; line-height: 33px; flex: 0 1 auto; min-width: 0; }
 .farm-chip.icon { width: 40px; padding: 0; justify-content: center; font-size: 15px; }
-/* The first outing's coach: one typed instruction at a time, and the control it means pulses. */
+/* What to do here. On the first stage it teaches the controls, and the one it means pulses. */
 .coach {
-  pointer-events: none; margin: 8px auto 0; max-width: 420px; padding: 8px 12px; border-radius: var(--radius);
+  pointer-events: none; min-height: 36px; padding: 6px 12px; border-radius: var(--radius);
   background: rgba(251, 246, 233, 0.96); border: 1.5px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
-  display: flex; gap: 10px; align-items: baseline; font-weight: 700; font-size: 15px; line-height: 1.3; color: var(--ink);
+  display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 15px; line-height: 1.25; color: var(--ink);
 }
+@media (orientation: portrait) { .coach { order: 1; flex: 1 0 100%; justify-content: center; text-align: center; } }
 .coach .label { flex: none; }
 .coach[hidden] { display: none; }
 .coach.pop { animation: popIn 0.35s cubic-bezier(0.2, 1.3, 0.4, 1); }
 .coach-target { animation: coach-ring 1.3s ease-out infinite; }
 @keyframes coach-ring { 0% { outline: 3px solid rgba(40, 29, 20, 0.6); outline-offset: 0; } 100% { outline: 3px solid rgba(40, 29, 20, 0); outline-offset: 16px; } }
 @keyframes popIn { from { transform: translateY(-8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
-.action-hint {
-  position: absolute; right: 14px; bottom: calc(var(--safe-b) + 140px); z-index: 3; pointer-events: none;
-  padding: 5px 10px; border-radius: var(--radius-sm); background: rgba(40, 29, 20, 0.88); color: #fff; font-size: 13px; font-weight: 700;
+/* Follows a bird that could climb or dig right where it stands. */
+.stage-hint {
+  position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; white-space: nowrap;
+  padding: 4px 9px; border-radius: var(--radius-sm); background: rgba(40, 29, 20, 0.9); color: #fff; font-size: 14px; font-weight: 700;
 }
-@media (min-width: 900px) { .action-hint { bottom: 40px; right: 40px; } }
 .farm-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 2; }
 .farm-flash.red { background: rgba(200, 85, 61, 0.45); }
 .farm-flash.go { animation: flashOut 0.5s ease-out; }
@@ -275,12 +276,10 @@ p { margin: 0; }
   box-shadow: 0 3px 0 rgba(43, 33, 24, 0.35); touch-action: none; transition: transform 0.06s, background 0.1s;
 }
 .pad-btn.jump { width: 96px; height: 96px; background: rgba(180, 71, 47, 0.78); color: #fff; border-color: var(--ink); }
-.pad-btn.peck { margin-bottom: 4px; }
 /* A bigger invisible hit area than the drawn button, so a slightly-off thumb still lands. */
 .pad-btn { position: relative; }
 .pad-btn::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
 .pad-btn.on { transform: translateY(3px) scale(0.96); box-shadow: 0 0 0 rgba(0, 0, 0, 0); }
-.pad-btn.lit { background: rgba(217, 164, 65, 0.85); animation: bump 0.6s ease infinite alternate; }
 @media (hover: hover) and (pointer: fine) and (min-width: 900px) {
   .farm-controls { opacity: 0.35; }
   .farm-controls:hover { opacity: 1; }
@@ -288,70 +287,25 @@ p { margin: 0; }
 .farm-overlay { position: absolute; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(43, 33, 24, 0.35); }
 .farm-overlay.show { display: flex; }
 
-/* ===================================================================== */
-/* ROUTES, JOBS, PARTIES                                                  */
-/* ===================================================================== */
-/* Odd jobs: ruled rows, then the Daily on its own sheet. */
-.daily-card { margin-top: 20px; }
-.daily-card { border-top: 5px solid var(--ink); border-radius: 0 0 var(--radius) var(--radius); }
-.daily-card h3 { font-size: 22px; font-weight: 700; margin: 4px 0 2px; }
-.daily-card > .small { font-family: var(--font-mono); }
-.daily-result { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
-.job-line { display: flex; gap: 12px; align-items: baseline; font-family: var(--font-mono); font-size: 15px; font-weight: 700; flex-wrap: wrap; }
-.stars { font-family: var(--font-mono); font-size: 16px; letter-spacing: 0; color: var(--ink-2); white-space: nowrap; }
-.share-grid {
-  margin: 0; padding: 10px 12px; background: var(--paper); border: 1px dashed var(--rule-strong); border-radius: var(--radius-sm);
-  font-family: var(--font-mono); font-size: 14px; line-height: 1.45; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
-}
-.job-list { margin-top: 14px; border-top: 3px double var(--rule-strong); }
-.job-row { padding: 12px 0; border-bottom: 1px solid var(--rule-strong); }
-.job-head { display: flex; align-items: flex-start; gap: 10px; }
-.job-head .t { font-family: var(--font-display); font-weight: 700; font-size: 19px; line-height: 1.15; }
-.job-head .sub { font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); }
-.job-row.done .stars { color: var(--ink); }
-.job-needs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
-.job-needs li { display: grid; grid-template-columns: minmax(92px, 34%) 1fr; gap: 8px; align-items: baseline; }
-.job-needs .ways { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
-.or { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); padding: 0 1px; }
-.job-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.job-foot .btn.primary { min-width: 92px; }
-
-/* Results of a run: three stars, typed. */
-.job-stars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
-.job-star { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 1.5px dashed var(--rule-strong); border-radius: var(--radius-sm); color: var(--ink-3); }
-.job-star b { font-size: 26px; line-height: 1; }
-.job-star span { font-family: var(--font-mono); font-size: 12px; }
-.job-star.got { border: 2px solid var(--ink); color: var(--ink); animation: popIn 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
-.job-star.got:nth-child(2) { animation-delay: 0.12s; }
-.job-star.got:nth-child(3) { animation-delay: 0.24s; }
-.job-time { font-family: var(--font-mono); font-size: 20px; font-weight: 700; margin-top: 6px; }
-.job-time .muted { font-size: 13px; font-weight: 400; }
-
-/* Picker: the party is marked in the roll call, the button stays put under the thumb. */
-.outing-row { cursor: pointer; }
-.outing-row.picked { background: color-mix(in srgb, var(--paper-2) 55%, transparent); box-shadow: inset 3px 0 0 var(--ink); padding-left: 10px; }
-.btn.take { min-width: 96px; }
-.btn.take[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--card); box-shadow: none; }
-.verdict:empty { display: none; }
-.picker-foot .verdict { margin-bottom: 8px; font-size: 15px; font-weight: 700; }
-.picker-foot .verdict.no { font-weight: 400; color: var(--ink-2); }
-.picker-foot { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 12px 16px calc(12px + var(--safe-b)); background: var(--card); border-top: 1px solid var(--rule-strong); z-index: 2; }
-.fit { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
-.fit.yes { color: var(--ink); font-weight: 700; }
-
-/* The outing HUD */
-.farm-chip.clock { font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; min-width: 74px; justify-content: center; }
-.farm-chip.clock.over { color: var(--accent-deep); border-color: var(--accent-deep); }
 @keyframes bump { 30% { transform: scale(1.12); } }
 .farm-card {
   width: 100%; max-width: 400px; max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; border-radius: 10px; text-align: center;
   background: var(--card); border: 1px solid var(--rule-strong); border-top: 5px solid var(--ink); display: flex; flex-direction: column; gap: 10px;
   animation: popIn 0.3s cubic-bezier(0.2, 1.3, 0.4, 1);
 }
+/* One ear of corn for every stage, and the new one drops in. */
+.cobs { display: flex; justify-content: center; gap: 4px; }
+.cob { flex: 0 1 24px; }
+.cob svg { display: block; width: 100%; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; overflow: visible; }
+.cob .ear, .cob .husk { fill: none; }
+.cob:not(.got) svg { stroke: var(--rule-strong); }
+.cob.got .ear { fill: #f2b632; }
+.cob.got .husk { fill: #83ad52; }
+.cob.new { animation: cobIn 0.5s 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes cobIn { from { transform: translateY(-26px) scale(1.7); opacity: 0; } to { transform: none; opacity: 1; } }
 .farm-card h2 { font-size: 30px; font-weight: 700; }
 .farm-card-art { display: flex; justify-content: center; }
 .farm-card-art .art { width: 130px; height: 120px; }
-.pad-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pad-btn.swap { width: 60px; height: 60px; padding: 0; font-size: 12px; background: rgba(251, 246, 233, 0.86); }
 .grow { flex: 1; }
 
@@ -432,6 +386,7 @@ p { margin: 0; }
   .title-art { width: 240px; }
   .farm-card { padding: 12px 18px; gap: 6px; }
   .farm-card-art .art { width: 80px; height: 74px; }
+  .cob { flex-basis: 16px; }
 }
 /* A phone on its side has ~340 px of height: smaller pads, a shorter band, so the ground sits above the thumbs. */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -439,12 +394,10 @@ p { margin: 0; }
   .stick-base { width: 104px; height: 104px; margin: -52px 0 0 -52px; left: 72px; top: calc(100% - 66px); }
   .stick-knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
   .pad-right { margin: 0 10px 10px 0; gap: 10px; }
-  .pad-col { gap: 8px; flex-direction: row; align-items: flex-end; }
   .pad-btn { width: 70px; height: 70px; font-size: 13px; }
   .pad-btn.jump { width: 82px; height: 82px; }
   .pad-btn.swap { width: 52px; height: 52px; font-size: 11px; }
-  .action-hint { bottom: calc(var(--safe-b) + 112px); }
-  .coach { margin-top: 6px; font-size: 14px; padding: 6px 10px; }
+  .coach { font-size: 14px; }
 }
 /* The narrowest phones (320 px): the stick and the pads must not meet. */
 @media (max-width: 360px) and (orientation: portrait) {

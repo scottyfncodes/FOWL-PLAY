@@ -41,6 +41,10 @@ Avoid generic AI-site patterns. Design should always be intentional. Always on p
 One screen, one rule, one button, one score. Before adding anything, ask what it replaces.
 - The rule: two halves make a whole. Seven talents, a clutch of exactly four eggs, no percentages, no currency, no second screen to manage.
 - What gets past an obstacle lives only in `src/game/obstacles.ts`. Any new way needs a played-through proof in `src/__tests__/farm.test.ts`.
+- A stage is one screen (480x340, `src/farm/stages.ts`): bird on the left, golden corn on the right, the puzzle between, nothing off screen and no scrolling. If it needs the text to make sense, redraw it.
+- One talent, one material, everywhere: ivy is Climb, soft soil is Dig, a little arch or lily pad is Tiny, water is Swim, a big loose thing is Strong, height is Leap, a thing that will not wait is Fast. Never use one of those as decoration where it does nothing.
+- The controls are a stick and JUMP (and SWAP with two birds). No other button.
+- Each stage has its own place and time of day (`src/farm/scenery.ts`), and something that happens when it is won. Scenery is flat and unlined; ink lines are for what can be touched.
 - `npx vite-node tools/bot.ts` shows what a rules change does to the length of a run.
 - The old game's save (`fowlplay.save`) is never read or touched.
 

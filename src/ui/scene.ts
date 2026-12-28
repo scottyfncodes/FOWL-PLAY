@@ -1,72 +1,56 @@
-import { FARM_LEVEL } from '../farm/level';
-import { FarmRenderer, type Camera, type FlockDraw } from '../farm/render';
+import { FarmRenderer, fitStage, type BirdLook } from '../farm/render';
 import { World } from '../farm/sim';
 import { spritesFor } from '../farm/sprites';
-import { WOODS_LEVEL } from '../farm/woods';
+import { STAGES } from '../farm/stages';
+import { NO_INPUT } from '../farm/types';
 import { abilitiesOf, phenotypeOf, type Bird } from '../game/birds';
-import { carrying } from '../game/genes';
-import { openedBefore, type Obstacle } from '../game/obstacles';
+import type { Obstacle } from '../game/obstacles';
 import { h } from './dom';
 
-/** What to frame for each obstacle: its middle, the lowest thing to show, how much of the world to show up from there, and where the birds wait. */
-const FRAME: Record<string, { x: number; bottom: number; tall: number; wait: number }> = {
-  breakfast: { x: 280, bottom: 520, tall: 170, wait: 210 },
-  gardenGate: { x: 740, bottom: 522, tall: 215, wait: 600 },
-  pond: { x: 1740, bottom: 565, tall: 190, wait: 1530 },
-  barnDoor: { x: 2120, bottom: 522, tall: 235, wait: 2045 },
-  grainChute: { x: 2380, bottom: 522, tall: 190, wait: 2215 },
-  foxField: { x: 3090, bottom: 560, tall: 200, wait: 2890 },
-  doorbell: { x: 4180, bottom: 520, tall: 260, wait: 4120 },
-  culvert: { x: 960, bottom: 592, tall: 385, wait: 700 },
-  sluice: { x: 1840, bottom: 600, tall: 380, wait: 1580 },
-  weir: { x: 2700, bottom: 600, tall: 260, wait: 2470 },
-  den: { x: 3540, bottom: 530, tall: 200, wait: 3330 },
-  mill: { x: 4900, bottom: 600, tall: 420, wait: 4650 },
-};
+const STEP = 1 / 60;
 
-/** A live window on the obstacle in hand, with whoever is picked waiting in front of it. */
+/** A live window on the obstacle in hand: the very stage you will play, with whoever is picked waiting at the start of it. */
 export class Scene {
   readonly canvas = h('canvas', { class: 'scene', 'aria-hidden': 'true' });
   private renderer = new FarmRenderer(this.canvas);
-  private world!: World;
-  private flock: FlockDraw[] = [];
+  private world: World;
+  private looks: BirdLook[] = [];
   private raf = 0;
   private last = 0;
   private size = '';
 
   constructor(private obstacle: Obstacle) {
     this.renderer.marker = false;
-    this.show([]);
+    this.world = this.fresh([]);
+  }
+
+  private fresh(birds: Bird[]) {
+    // A pair picked for a one-bird stage waits side by side.
+    const world = new World(STAGES[this.obstacle.id]!, birds.map((b) => abilitiesOf(b.genes)));
+    world.members.forEach((m, i) => { if (i && !STAGES[this.obstacle.id]!.spawn[i]) m.body.x = Math.max(16, m.spawn.x - 26); });
+    return world;
   }
 
   show(birds: Bird[]) {
-    const f = FRAME[this.obstacle.id]!;
-    const crew = birds.length ? birds.map((b) => b.genes) : [carrying()];
-    this.world = new World(this.obstacle.area === 'woods' ? WOODS_LEVEL : FARM_LEVEL, {
-      flock: crew.map((genes) => ({ abilities: abilitiesOf(genes) })),
-      flags: openedBefore(this.obstacle),
-      spawn: { x: f.wait, y: 500 },
-    });
-    this.flock = birds.map((b) => ({ sprites: spritesFor(b.id, b.seed, phenotypeOf(b)), state: { frame: 'stand', rot: 0, squashX: 1, squashY: 1, alpha: 1 } }));
-    // Before the birds: the second one stands a little behind the first.
-    this.world.members.forEach((m, i) => { m.body.x = f.wait - i * 44; });
+    this.world = this.fresh(birds);
+    this.looks = birds.map((b) => ({ sprites: spritesFor(b.id, b.seed, phenotypeOf(b)), frame: 'stand', rot: 0, squashX: 1, squashY: 1, lift: 0 }));
   }
 
   start() {
     cancelAnimationFrame(this.raf);
     this.last = performance.now();
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let owed = STEP;
     const frame = (now: number) => {
       if (!this.canvas.isConnected) return;
       this.raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.1, (now - this.last) / 1000);
+      const dt = still ? 0 : Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
-      this.draw(still ? 0 : dt);
+      // The stage goes about its business while you think: pumpkins roll, the fox snores.
+      for (owed += dt; owed >= STEP; owed -= STEP) this.world.step(NO_INPUT, STEP);
+      this.draw(dt);
     };
     this.raf = requestAnimationFrame(frame);
-  }
-  stop() {
-    cancelAnimationFrame(this.raf);
   }
 
   private draw(dt: number) {
@@ -78,10 +62,7 @@ export class Scene {
       this.size = `${w}x${hgt}`;
       this.renderer.resize(w, hgt);
     }
-    const f = FRAME[this.obstacle.id]!;
-    // Tall boxes zoom out until the waiting birds fit; the ground stays on the bottom edge.
-    const scale = Math.min(hgt / f.tall, w / (2 * (f.x - f.wait + 80)));
-    const cam: Camera = { x: f.x - w / scale / 2, y: f.bottom - hgt / scale, scale, viewW: w, viewH: hgt };
-    this.renderer.draw(this.world, cam, this.flock, dt);
+    this.world.members.forEach((m, i) => { this.looks[i]!.frame = m.body.swimming ? 'swim' : 'stand'; });
+    this.renderer.draw(this.world, fitStage(w, hgt), this.looks, dt);
   }
 }

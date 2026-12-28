@@ -2,11 +2,12 @@ import type { Bird } from './birds';
 import { hasTalent, type Talent } from './genes';
 
 /**
- * The course: twelve obstacles between the coop and the mill, in order.
+ * The course: twelve obstacles between the coop and the mill, in order. Each is
+ * one screen (see farm/stages.ts), and the corn is always at the far side.
  *
  * What gets past each one is written here and nowhere else, so the pen, the
- * signs out on the course and the last card all say the same thing. The world
- * itself only knows physics.
+ * signs on the stage and the last card all say the same thing. The stage itself
+ * only knows physics.
  */
 export interface Way {
   /** The route the simulation records. */
@@ -21,81 +22,86 @@ export interface Way {
 
 export interface Obstacle {
   id: string;
-  area: 'farm' | 'woods';
   name: string;
   ways: Way[];
-  /** World flags left set once it is cleared: the gate stays open, the plank stays down. */
-  opens: string[];
 }
 
 const solo = (method: string, talents: Talent[], how: string, did: string): Way => ({ method, team: [talents], how, did });
 
 export const OBSTACLES: Obstacle[] = [
-  { id: 'breakfast', area: 'farm', name: 'The Last Sack', opens: ['breakfast'], ways: [solo('peck', [], 'Hop up and peck the sack open.', 'pecked it open')] },
+  { id: 'hay', name: 'The Hay Stack', ways: [solo('hop', [], 'Hop up the bales to the corn.', 'hopped up the bales')] },
   {
-    id: 'gardenGate', area: 'farm', name: 'The Garden Gate', opens: ['gardenGate'],
+    id: 'hedge', name: 'The Garden Hedge',
     ways: [
-      solo('jump', ['leap'], 'Jump the hedge from the wheelbarrow, then peck the bolt.', 'jumped the hedge'),
-      solo('climb', ['climb'], 'Climb the post, drop over, then peck the bolt.', 'climbed the post'),
-      solo('dig', ['dig'], 'Dig in the soft soil, then peck the bolt.', 'dug under the hedge'),
-      solo('gap', ['tiny'], 'Squeeze under the hedge, then peck the bolt.', 'squeezed under the hedge'),
+      solo('leap', ['leap'], 'Leap clean over the hedge.', 'cleared the hedge in one'),
+      solo('climb', ['climb'], 'Climb the ivy and drop over.', 'went up the ivy'),
+      solo('dig', ['dig'], 'Dig down in the soft soil.', 'dug under the hedge'),
+      solo('tiny', ['tiny'], 'Walk through the little arch.', 'strolled through the arch'),
     ],
   },
   {
-    id: 'pond', area: 'farm', name: 'The Pond', opens: ['pondPlank'],
+    id: 'pond', name: 'The Lily Pond',
     ways: [
-      solo('swim', ['swim'], 'Swim over and peck the rope.', 'swam it'),
-      solo('leap', ['leap', 'fast'], 'Run, leap to the stone, leap again, then peck the rope.', 'cleared it in two leaps'),
+      solo('swim', ['swim'], 'Swim across.', 'swam it'),
+      solo('pads', ['tiny'], 'Hop from pad to pad.', 'crossed on the lily pads'),
     ],
   },
   {
-    id: 'barnDoor', area: 'farm', name: 'The Barn Door', opens: ['barnDoor'],
+    id: 'pumpkins', name: 'Runaway Pumpkins',
     ways: [
-      solo('board', ['strong'], 'Shove through the weak board, then turn and peck the bolt.', 'went through the board'),
-      solo('climb', ['climb'], 'Climb to the loft window, drop in, then peck the bolt.', 'climbed in at the loft'),
-      solo('flap', ['tiny'], 'Use the cat flap, then turn and peck the bolt.', 'used the cat flap'),
-    ],
-  },
-  { id: 'grainChute', area: 'farm', name: 'The Grain Chute', opens: ['barnBack', 'chute'], ways: [solo('crate', ['strong'], 'Shove the crate onto the plate.', 'shoved the crate onto the plate')] },
-  {
-    id: 'foxField', area: 'farm', name: 'The Fox Field', opens: ['fieldGate'],
-    ways: [
-      solo('outrun', ['fast'], 'Hop the fox, outrun it, then peck the bolt.', 'outran the fox'),
-      solo('pipe', ['tiny'], 'Take the drainpipe under the field, then peck the bolt.', 'took the drainpipe'),
+      solo('leap', ['leap'], 'Leap over every pumpkin.', 'leapt every pumpkin'),
+      solo('smash', ['strong'], 'Run straight through them.', 'ran right through them'),
     ],
   },
   {
-    id: 'doorbell', area: 'farm', name: 'The Doorbell', opens: ['bellRung'],
+    id: 'fox', name: 'The Sleeping Fox',
     ways: [
-      solo('reach', ['leap'], 'Jump and peck the bell.', 'jumped for the bell'),
-      solo('climb', ['climb'], 'Climb the trellis and peck the bell.', 'climbed to the bell'),
+      solo('dash', ['fast'], 'Dash past before he is up.', 'was gone before the fox was up'),
+      solo('dig', ['dig'], 'Dig down and go under him.', 'dug right under the fox'),
     ],
   },
   {
-    id: 'culvert', area: 'woods', name: 'The Culvert', opens: ['culvert'],
+    id: 'roof', name: 'The Weathercock',
     ways: [
-      solo('pipe', ['tiny', 'swim'], 'Swim through the flooded pipe, then pull the lever.', 'swam the pipe'),
-      solo('dive', ['climb', 'swim'], 'Climb the oak, drop in behind the wall and swim to the lever.', 'dived in from the oak'),
+      solo('climb', ['climb'], 'Climb the ivy to the roof.', 'climbed the ivy'),
+      solo('leap', ['leap'], 'Leap to the porch, then the roof.', 'took the house in two leaps'),
     ],
   },
   {
-    id: 'sluice', area: 'woods', name: 'The Sunken Sluice', opens: ['sluice'],
+    id: 'cow', name: 'The Cow in the Way',
     ways: [
-      solo('heavy', ['strong', 'swim'], 'Swim out and sit over the sunken plate.', 'sank the plate'),
-      solo('crate', ['strong', 'climb'], 'Climb to the ledge and shove the crate in.', 'shoved the crate in'),
+      solo('shove', ['strong'], 'Shove her along.', 'moved the cow'),
+      solo('under', ['tiny'], 'Walk underneath her.', 'walked under the cow'),
     ],
   },
   {
-    id: 'weir', area: 'woods', name: 'The Weir', opens: ['weir'],
-    ways: [{ method: 'swim', team: [['strong'], ['swim']], how: 'Stand the strong one on the plate. Swap, swim through and pull the lever.', did: 'held the gate and swam it' }],
+    id: 'seesaw', name: 'The Seesaw',
+    ways: [{ method: 'fling', team: [['tiny'], ['strong']], how: 'Tiny on the low end. Swap. Strong on the high end.', did: 'made the seesaw work' }],
   },
-  { id: 'den', area: 'woods', name: 'The Fox Den', opens: ['den'], ways: [solo('dig', ['fast', 'dig'], 'Outrun the first fox, dig under the second, then peck the bolt.', 'outran one fox and dug under the other')] },
   {
-    id: 'mill', area: 'woods', name: 'The Mill', opens: ['race'],
+    id: 'wall', name: 'The Flooded Wall',
     ways: [
-      { method: 'tiny', team: [['climb'], ['tiny']], how: 'Climb up and hold the plate. Swap, take the low arch and pull the lever.', did: 'held the sluice and took the arch' },
-      { method: 'dig', team: [['climb'], ['dig']], how: 'Climb up and hold the plate. Swap, dig under the wall and pull the lever.', did: 'held the sluice and dug under' },
+      solo('pipe', ['tiny', 'swim'], 'Swim through the little arch.', 'swam through the arch'),
+      solo('over', ['climb', 'swim'], 'Swim to the ivy, climb it and drop in.', 'swam, climbed and swam'),
     ],
+  },
+  {
+    id: 'bridge', name: 'The Broken Bridge',
+    ways: [
+      solo('leap', ['fast', 'leap'], 'Run at the gap and leap.', 'leapt the gap at a run'),
+      solo('ford', ['swim', 'climb'], 'Drop in, swim over, climb the ivy.', 'swam the river and climbed out'),
+    ],
+  },
+  {
+    id: 'boulder', name: 'The Boulder',
+    ways: [
+      solo('smash', ['climb', 'strong'], 'Climb up and shove the boulder off.', 'put a boulder through the wall'),
+      solo('dig', ['climb', 'dig'], 'Climb up and dig down the soft seam.', 'dug from the cliff to the corn'),
+    ],
+  },
+  {
+    id: 'mill', name: 'The Mill',
+    ways: [{ method: 'flood', team: [['fast'], ['swim']], how: 'Get the wheel running. Swap, and swim up with the water.', did: 'filled the tank and turned the mill' }],
   },
 ];
 
@@ -117,6 +123,3 @@ export const usefulFor = (o: Obstacle, bird: Bird) => o.ways.some((w) => w.team.
 
 /** Every talent that counts here. */
 export const wanted = (o: Obstacle): Set<Talent> => new Set(o.ways.flatMap((w) => w.team.flat()));
-
-/** Everything the flock has already opened by the time it gets here. */
-export const openedBefore = (o: Obstacle): string[] => OBSTACLES.slice(0, OBSTACLES.indexOf(o)).flatMap((x) => x.opens);

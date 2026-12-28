@@ -90,7 +90,7 @@ export class App {
       obstacle: o,
       crew,
       way,
-      stop: `${run.cleared.length + 1} of ${OBSTACLES.length}`,
+      stop: run.cleared.length + 1,
       coach: first,
       onClear: (took) => {
         clear(run, o.id, took.method, crew);
