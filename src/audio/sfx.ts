@@ -71,28 +71,16 @@ export const sfx = {
     [440, 554, 659, 880, 1109, 1319].forEach((f, i) => tone(f, i * 0.08, 0.5, 'triangle', 0.07));
     [880, 1319].forEach((f, i) => tone(f, 0.5 + i * 0.1, 0.6, 'sine', 0.05));
   },
-  /** Farm sounds, keyed by the simulation's sfx names. */
-  farm: (name: 'jump' | 'peck' | 'crack' | 'splash' | 'crow' | 'land' | 'push' | 'dig' | 'fox' | 'bell' | 'unlock' | 'caught') => {
+  /** Stage sounds, keyed by the simulation's names. */
+  farm: (name: 'jump' | 'splash' | 'land' | 'push' | 'dig' | 'fox' | 'pop' | 'moo' | 'smash' | 'boing' | 'pad' | 'creak' | 'caught') => {
     switch (name) {
       case 'jump':
         tone(330, 0, 0.05, 'triangle', 0.04);
         tone(520, 0.04, 0.08, 'triangle', 0.04);
         break;
-      case 'peck':
-        tone(900, 0, 0.03, 'square', 0.03);
-        noise(0, 0.03, 0.04);
-        break;
-      case 'crack':
-        noise(0, 0.18, 0.1);
-        tone(160, 0, 0.12, 'square', 0.04);
-        break;
       case 'splash':
         noise(0, 0.3, 0.07);
         tone(200, 0, 0.2, 'sine', 0.03);
-        break;
-      case 'crow':
-        [392, 440, 392, 330].forEach((f, i) => tone(f, i * 0.12, 0.16, 'sawtooth', 0.035));
-        tone(294, 0.5, 0.45, 'sawtooth', 0.03);
         break;
       case 'land':
         tone(110, 0, 0.06, 'sine', 0.05);
@@ -101,18 +89,35 @@ export const sfx = {
         noise(0, 0.05, 0.015);
         break;
       case 'dig':
-        for (let i = 0; i < 5; i++) noise(i * 0.12, 0.08, 0.06);
+        for (let i = 0; i < 8; i++) noise(i * 0.12, 0.08, 0.06);
         break;
       case 'fox':
         tone(120, 0, 0.25, 'sawtooth', 0.05);
         tone(90, 0.2, 0.3, 'sawtooth', 0.04);
         break;
-      case 'bell':
-        tone(1760, 0, 0.6, 'sine', 0.06);
-        tone(2637, 0.02, 0.5, 'sine', 0.03);
+      case 'pop':
+        // The corn: a bite, then a little fanfare.
+        noise(0, 0.08, 0.08);
+        [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.04 + i * 0.08, 0.22, 'triangle', 0.07));
         break;
-      case 'unlock':
-        [660, 880, 1320].forEach((f, i) => tone(f, i * 0.07, 0.2, 'triangle', 0.05));
+      case 'moo':
+        [175, 196, 185, 156].forEach((f, i) => tone(f, i * 0.16, 0.24, 'sawtooth', 0.035));
+        break;
+      case 'smash':
+        noise(0, 0.35, 0.12);
+        tone(90, 0, 0.25, 'square', 0.05);
+        tone(60, 0.08, 0.3, 'sine', 0.07);
+        break;
+      case 'boing':
+        [180, 260, 390, 580, 820].forEach((f, i) => tone(f, i * 0.05, 0.12, 'triangle', 0.06));
+        break;
+      case 'pad':
+        tone(300, 0, 0.08, 'sine', 0.04);
+        tone(180, 0.06, 0.12, 'sine', 0.04);
+        break;
+      case 'creak':
+        tone(210, 0, 0.06, 'sawtooth', 0.02);
+        tone(170, 0.06, 0.08, 'sawtooth', 0.02);
         break;
       case 'caught':
         [440, 370, 311, 262].forEach((f, i) => tone(f, i * 0.1, 0.16, 'sawtooth', 0.04));

@@ -1,210 +1,201 @@
 import { describe, expect, it } from 'vitest';
-import { FARM_LEVEL } from '../farm/level';
-import { POSTS } from '../farm/signs';
-import { jumpHeightFor } from '../farm/sim';
-import { GROUND_Y } from '../farm/types';
-import { WOODS_LEVEL } from '../farm/woods';
-import { OBSTACLES, wanted } from '../game/obstacles';
+import { World, jumpHeightFor } from '../farm/sim';
+import { STAGES } from '../farm/stages';
+import { NO_INPUT, STAGE_H, STAGE_W } from '../farm/types';
 import { TALENTS, type Talent } from '../game/genes';
-import { DT, bird, harness, type Harness } from './farmHarness';
+import { OBSTACLES, crewOf, wanted } from '../game/obstacles';
+import { DT, Harness, bird } from './farmHarness';
 
 /**
  * The course, played headlessly. Every way past every obstacle is driven
- * through the real simulation by a bird with exactly the talents the pen asks
+ * through the real simulation by birds with exactly the talents the pen asks
  * for, and birds with the wrong ones are shown to get nowhere.
  */
-const FLAGS: Record<string, string[]> = {
-  breakfast: [], gardenGate: ['breakfast'], pond: ['gardenGate'], barnDoor: ['gardenGate', 'pondPlank'], grainChute: ['gardenGate', 'pondPlank', 'barnDoor'],
-  foxField: ['gardenGate', 'pondPlank', 'barnDoor', 'barnBack'], doorbell: ['gardenGate', 'pondPlank', 'barnDoor', 'barnBack', 'fieldGate'],
-  culvert: [], sluice: ['culvert'], weir: ['culvert', 'sluice'], den: ['culvert', 'sluice', 'weir'], mill: ['culvert', 'sluice', 'weir', 'den'],
-};
-const SPAWN: Record<string, number> = { breakfast: 170, gardenGate: 170, pond: 1480, barnDoor: 1980, grainChute: 2200, foxField: 2770, doorbell: 3580, culvert: 600, sluice: 1530, weir: 2180, den: 3110, mill: 4540 };
-
-const at = (id: string, ...flock: Talent[][]): Harness => {
-  const area = OBSTACLES.find((o) => o.id === id)!.area;
-  const [lead, ...rest] = flock.map((t) => bird(...t));
-  return harness(lead!, { level: area === 'woods' ? WOODS_LEVEL : FARM_LEVEL, flags: FLAGS[id]!, spawnX: SPAWN[id]!, flock: rest });
-};
-/** Climb whatever is here until standing on top. */
-const climbUp = (h: Harness, maxT = 5) => {
-  for (let t = 0; t < maxT; t += DT) {
-    h.step({ up: true });
-    if (h.world.chicken.onGround && h.world.chicken.y < 400) return;
+const CORN = STAGE_W - 12;
+/** Back off while one is coming off the ledge; leap when one is about to arrive. */
+const leapThePumpkins = (h: Harness) => {
+  h.wait(1.2);
+  h.walkTo(93);
+  for (let t = 0; t < 16 && !h.method; t += DT) {
+    const ahead = h.world.all('pumpkins')[0]!.live.filter((p) => p.x > h.c.x);
+    const dropping = ahead.some((p) => p.y < 240) && h.c.x > 200 && h.c.x < 370;
+    if (h.c.onGround && ahead.some((p) => p.y > 240 && p.x - h.c.x < 115)) h.leap(1);
+    else h.step({ right: !dropping, left: dropping && h.c.x > 215 });
   }
 };
-const jumpAndPeck = (h: Harness) => {
-  for (let i = 0; i < 6 && !h.solved('doorbell'); i++) {
-    h.step({ right: true, jumpPressed: true, jump: true });
-    for (let t = 0; t < 0.6; t += DT) h.step({ right: true, jump: true, action: true });
-    h.wait(0.4);
-  }
-};
-const holdTheMillPlate = (h: Harness) => {
-  h.walkTo(4650);
-  climbUp(h, 4);
-  h.walkTo(4696, { jump: false });
-  expect(h.world.flags.has('held:race')).toBe(true);
-  h.swap();
-};
 
-/** How each way is played, given a party with the right talents. */
+/** How each way is played, given birds with the right talents. */
 const PLAY: Record<string, (h: Harness) => void> = {
-  'breakfast/peck': (h) => { h.walkTo(330, { maxT: 6 }); h.peck(1, 4); },
-  'gardenGate/jump': (h) => { h.walkTo(698); h.leap(1); h.walkTo(890, { maxT: 6 }); h.peck(-1); },
-  'gardenGate/climb': (h) => {
-    h.walkTo(756);
-    for (let t = 0; t < 4 && h.world.chicken.y > 345; t += DT) h.step({ up: true, right: true });
-    h.walkTo(890, { maxT: 6 });
-    h.peck(-1);
+  'hay/hop': (h) => { h.walkTo(335); },
+  'hedge/leap': (h) => { h.walkTo(172); h.leap(1); h.leap(1); h.walkTo(CORN); },
+  'hedge/climb': (h) => { h.walkTo(192, { hop: false }); h.hold({ up: true }, 3); h.walkTo(CORN); },
+  'hedge/dig': (h) => { h.walkTo(122); h.dig(); h.walkTo(CORN); },
+  'hedge/tiny': (h) => { h.walkTo(CORN); },
+  'pond/swim': (h) => { h.walkTo(CORN); },
+  'pond/pads': (h) => {
+    for (const x of [88, 132, 202, 272]) { h.walkTo(x, { secs: 1 }); h.leap(1, 0.3); }
+    h.walkTo(342); h.leap(1); h.walkTo(CORN);
   },
-  'gardenGate/dig': (h) => { h.walkTo(610); h.step({ action: true }); h.wait(1.2); h.walkTo(890); h.peck(-1); },
-  'gardenGate/gap': (h) => { h.walkTo(890); h.peck(-1); },
-  'pond/swim': (h) => { h.walkTo(1936, { maxT: 15 }); h.peck(1, 5); },
-  'pond/leap': (h) => {
-    h.walkTo(1550, { maxT: 4 });
-    h.leap(1, 1.2, { stopAt: 1812 });
-    expect(h.world.chicken.y).toBeLessThanOrEqual(483);
-    h.leap(1, 1.4);
-    h.walkTo(1936, { maxT: 4 });
-    h.peck(1, 5);
+  'pumpkins/leap': leapThePumpkins,
+  'pumpkins/smash': (h) => { h.walkTo(CORN); },
+  'fox/dash': (h) => { h.walkTo(CORN); },
+  'fox/dig': (h) => { h.walkTo(92); h.dig(); h.walkTo(CORN); },
+  'roof/climb': (h) => { h.walkTo(396); h.hold({ up: true }, 4); h.walkTo(344); },
+  'roof/leap': (h) => { h.walkTo(200); h.step({ jump: true, jumpPressed: true }); h.hold({ jump: true }, 1.2); h.walkTo(262); h.step({ jump: true, jumpPressed: true }); h.hold({ jump: true }, 1.2); h.walkTo(344); },
+  'cow/shove': (h) => { h.walkTo(CORN, { hop: false }); },
+  'cow/under': (h) => { h.walkTo(CORN, { hop: false }); },
+  'seesaw/fling': (h) => { h.walkTo(292, { hop: false }); h.world.swap(); h.walkTo(108); h.leap(1); h.wait(1.6); h.walkTo(CORN); },
+  'wall/pipe': (h) => { h.walkTo(CORN); },
+  'wall/over': (h) => { h.walkTo(298, { hop: false }); h.hold({ up: true, right: true }, 3); h.walkTo(CORN); },
+  'bridge/leap': (h) => { h.walkTo(142, { hop: false }); h.leap(1); h.walkTo(CORN); },
+  'bridge/ford': (h) => { h.walkTo(384, { hop: false }); h.hold({ up: true, right: true }, 3); h.walkTo(CORN); },
+  'boulder/smash': (h) => { h.walkTo(104, { hop: false }); h.hold({ up: true, right: true }, 3); h.walkTo(262, { hop: false }); h.wait(1.5); h.walkTo(CORN); },
+  'boulder/dig': (h) => { h.walkTo(104, { hop: false }); h.hold({ up: true }, 2.5); h.walkTo(154, { hop: false }); h.dig(); h.walkTo(CORN); },
+  'mill/flood': (h) => {
+    h.hold({ right: true }, 1.5);
+    h.world.swap();
+    h.walkTo(228, { hop: false }); h.wait(3);
+    h.walkTo(330, { secs: 3, hop: false }); h.walkTo(228, { secs: 3, hop: false }); h.wait(3); h.walkTo(CORN);
   },
-  'barnDoor/board': (h) => { h.walkTo(2170, { maxT: 8 }); h.peck(-1); },
-  'barnDoor/flap': (h) => { h.walkTo(2170, { maxT: 8 }); h.peck(-1); },
-  'barnDoor/climb': (h) => {
-    h.walkTo(2092, { maxT: 4, jump: false });
-    for (let t = 0; t < 4 && h.world.chicken.y > 352; t += DT) h.step({ up: true, right: true });
-    h.walkTo(2300, { maxT: 6 });
-    h.walkTo(2560, { maxT: 6 });
-    h.walkTo(2170, { maxT: 8 });
-    h.peck(-1);
-  },
-  'grainChute/crate': (h) => { h.walkTo(2430, { maxT: 12, jump: false }); },
-  'foxField/outrun': (h) => { h.walkTo(3524, { maxT: 12, hopFoxes: true }); h.peck(1, 2); },
-  'foxField/pipe': (h) => { h.walkTo(3528, { maxT: 16 }); h.peck(1); },
-  'doorbell/reach': (h) => { h.walkTo(4284, { maxT: 8 }); jumpAndPeck(h); },
-  'doorbell/climb': (h) => {
-    h.walkTo(4285, { maxT: 8 });
-    for (let t = 0; t < 4 && !h.solved('doorbell'); t += DT) { h.step({ up: true, right: true }); h.step({ up: true, right: true, action: true }); }
-  },
-  'culvert/pipe': (h) => { h.walkTo(1385, { maxT: 25 }); h.peck(1); },
-  'culvert/dive': (h) => { h.walkTo(784); climbUp(h); h.walkTo(955, { jump: false }); h.leap(1, 1.2); h.walkTo(1385, { maxT: 20 }); h.peck(1); },
-  'sluice/heavy': (h) => { h.walkTo(1850, { maxT: 10 }); h.wait(0.5); },
-  'sluice/crate': (h) => { h.walkTo(1626); climbUp(h); h.walkTo(1816, { jump: false, maxT: 4 }); h.wait(2); },
-  'weir/swim': (h) => { h.walkTo(2480); expect(h.world.flags.has('held:weir')).toBe(true); h.swap(); h.walkTo(2970, { maxT: 20 }); h.peck(1); },
-  'den/dig': (h) => { h.walkTo(4015, { maxT: 20 }); h.peck(1, 1); h.wait(1.2); h.walkTo(4430); h.peck(1); },
-  'mill/tiny': (h) => { holdTheMillPlate(h); h.walkTo(5135, { maxT: 12 }); h.peck(1); },
-  'mill/dig': (h) => { holdTheMillPlate(h); h.walkTo(5025, { maxT: 8 }); h.peck(1, 1); h.wait(1.2); h.walkTo(5135); h.peck(1); },
 };
 
-describe('every way the pen offers works out on the course', () => {
-  for (const o of OBSTACLES) {
-    for (const way of o.ways) {
-      const key = `${o.id}/${way.method}`;
-      it(`${key}: ${way.team.map((t) => t.join('+') || 'anyone').join(' and ')}`, () => {
-        const h = at(o.id, ...way.team);
-        expect(PLAY[key], `${key} has no strategy`).toBeDefined();
-        PLAY[key]!(h);
-        expect(h.solved(o.id)).toMatchObject({ method: way.method });
-      });
-    }
+describe('every way the pen offers works out on the stage', () => {
+  for (const o of OBSTACLES) for (const way of o.ways) {
+    const key = `${o.id}/${way.method}`;
+    it(`${key}: ${way.team.map((t) => t.join('+') || 'anyone').join(' and ')}`, () => {
+      const h = new Harness(o.id, ...way.team);
+      expect(PLAY[key], `${key} has no strategy`).toBeDefined();
+      PLAY[key]!(h);
+      expect(h.method).toBe(way.method);
+      expect(h.oops).toBe(false);
+    });
   }
-  it('a tiny climber holds the mill plate as well as any other climber', () => {
-    const h = at('mill', ['climb', 'tiny'], ['dig']);
-    PLAY['mill/dig']!(h);
-    expect(h.solved('mill')).toMatchObject({ method: 'dig' });
-  });
 });
 
 describe('the wrong bird gets nowhere', () => {
-  // Every single talent that is not a way past, tried with every strategy that obstacle has.
-  for (const o of OBSTACLES.filter((x) => x.id !== 'breakfast')) {
-    const enough = (t: Talent[]) => o.ways.some((w) => w.team.length === 1 && w.team[0]!.every((x) => t.includes(x)));
-    const wrong = [[] as Talent[], ...TALENTS.map((t) => [t])].filter((t) => !enough(t));
-    it(`${o.id}: ${wrong.map((t) => t[0] ?? 'ordinary').join(', ')}`, () => {
-      for (const talents of wrong) {
-        for (const way of o.ways) {
-          const h = at(o.id, talents);
-          try { PLAY[`${o.id}/${way.method}`]!(h); } catch { /* a strategy may expect something this bird cannot do */ }
-          expect(h.solved(o.id), `${talents[0] ?? 'ordinary'} by ${way.method}`).toBeUndefined();
-        }
+  // Every bird with one or two talents that is not enough, tried with every strategy that stage has.
+  const pairs = TALENTS.flatMap((a, i) => TALENTS.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !(a === 'tiny' && b === 'strong'));
+  const all: Talent[][] = [[], ...TALENTS.map((t) => [t]), ...pairs];
+  for (const o of OBSTACLES.filter((x) => x.id !== 'hay' && crewOf(x) === 1)) {
+    const enough = (t: Talent[]) => o.ways.some((w) => w.team[0]!.every((x) => t.includes(x)));
+    it(o.id, () => {
+      for (const talents of all.filter((t) => !enough(t))) for (const way of o.ways) {
+        const h = new Harness(o.id, talents);
+        PLAY[`${o.id}/${way.method}`]!(h);
+        for (let i = 0; i < 4; i++) { h.leap(1); h.walkTo(CORN, { secs: 2, up: true }); }
+        expect(h.method, `${talents.join('+') || 'ordinary'} by ${way.method}`).toBeNull();
       }
     });
   }
-  it('the fox catches anyone slower than Fast, and puts them back at the nest', () => {
-    const h = at('foxField', []);
-    h.walkTo(3530, { maxT: 12 });
-    expect(h.events.some((e) => e.type === 'caught')).toBe(true);
+  it('the seesaw throws nobody but a tiny bird over the roof', () => {
+    const h = new Harness('seesaw', [], ['strong']);
+    PLAY['seesaw/fling']!(h);
+    expect(h.method).toBeNull();
+  });
+  it('an ordinary bird turns the wheel and lifts nothing', () => {
+    const h = new Harness('mill', [], ['swim']);
+    PLAY['mill/flood']!(h);
+    expect(h.method).toBeNull();
+    expect(h.world.all('water')[0]!.h).toBeCloseTo(46);
+  });
+});
+
+describe('mishaps', () => {
+  it('the fox catches anyone slower than Fast, puts them back, and lies down again', () => {
+    const h = new Harness('fox', []);
+    h.walkTo(CORN, { secs: 3 });
+    expect(h.events).toContainEqual({ type: 'oops', how: 'caught' });
+    h.wait(3);
+    expect(h.c.x).toBeLessThan(140);
+    expect(h.world.all('fox')[0]!.state).toBe('doze');
+  });
+  it('a pumpkin bowls over anyone who is neither strong nor clear of it', () => {
+    const h = new Harness('pumpkins', []);
+    h.walkTo(200, { secs: 3 });
+    expect(h.events).toContainEqual({ type: 'oops', how: 'bowled' });
     h.wait(1.5);
-    expect(h.world.chicken.x).toBeLessThan(2800);
+    expect(h.c.x).toBe(STAGES.pumpkins!.spawn[0]!.x);
   });
-  it('one bird cannot hold a plate and use it', () => {
-    const h = at('weir', ['strong', 'swim']);
-    h.walkTo(2480);
-    expect(h.world.flags.has('held:weir')).toBe(true);
-    h.walkTo(2590, { maxT: 3 });
-    expect(h.world.flags.has('held:weir')).toBe(false);
-    expect(h.world.chicken.x).toBeLessThan(2600);
+  it('boards that fell are back for the next try', () => {
+    const h = new Harness('bridge', ['fast', 'leap']);
+    h.walkTo(140, { hop: false });
+    h.wait(2.5);
+    expect(h.oops).toBe(true);
+    expect(h.world.all('board').every((b) => b.trod === null)).toBe(true);
+    PLAY['bridge/leap']!(h);
+    expect(h.method).toBe('leap');
+  });
+  it('a swimmer who falls off the bridge on the near side can always get back up', () => {
+    const h = new Harness('bridge', ['swim', 'fast', 'leap']);
+    h.walkTo(230, { hop: false });
+    h.walkTo(113, { hop: false });
+    for (let i = 0; i < 5 && h.c.y > 171; i++) { h.step({ jump: true, jumpPressed: true }); h.hold({ jump: true }, 0.8); }
+    expect(h.c.y).toBeLessThanOrEqual(171);
+  });
+  it('the seesaw can be tried again if nobody was on the low end', () => {
+    const h = new Harness('seesaw', ['tiny'], ['strong']);
+    h.world.swap();
+    h.walkTo(100); h.leap(1); h.wait(0.5); h.walkTo(60, { hop: false });
+    expect(h.world.all('seesaw')[0]!.tilt).toBe(1);
+    h.world.swap();
+    PLAY['seesaw/fling']!(h);
+    expect(h.method).toBe('fling');
+  });
+  it('the water goes back down if the wheel is let go', () => {
+    const h = new Harness('mill', ['fast'], ['swim']);
+    h.hold({ right: true }, 4);
+    const full = h.world.all('water')[0]!.h;
+    expect(full).toBeGreaterThan(100);
+    h.leap(-1);
+    h.wait(1);
+    expect(h.world.all('water')[0]!.h).toBeLessThan(full);
   });
 });
 
-describe('the course stays open behind the flock', () => {
-  it('an ordinary bird can walk the rest of the farm and the whole woods once everything is solved', () => {
-    const farm = harness(bird(), { flags: [...FLAGS.doorbell!, 'bellRung'], spawnX: 900 });
-    expect(farm.walkTo(3900, { maxT: 60 })).toBe(true);
-    const woods = harness(bird(), { level: WOODS_LEVEL, flags: [...FLAGS.mill!, 'race'] });
-    expect(woods.walkTo(5400, { maxT: 60 })).toBe(true);
-    for (const h of [farm, woods]) expect(h.events.some((e) => e.type === 'flounder' || e.type === 'caught')).toBe(false);
+describe('a stage is one screen', () => {
+  it('there is one for every obstacle, with a start for every bird and one ear of corn, all in view', () => {
+    expect(Object.keys(STAGES)).toEqual(OBSTACLES.map((o) => o.id));
+    for (const o of OBSTACLES) {
+      const s = STAGES[o.id]!;
+      expect(s.spawn, o.id).toHaveLength(crewOf(o));
+      const corn = s.entities.filter((e) => e.kind === 'cob');
+      expect(corn, o.id).toHaveLength(1);
+      for (const p of [...s.spawn, ...s.signs, ...(corn as { x: number; y: number }[])]) {
+        expect(p.x > 10 && p.x < STAGE_W - 10 && p.y > 30 && p.y < STAGE_H - 8, `${o.id} ${JSON.stringify(p)}`).toBe(true);
+      }
+    }
   });
-});
-
-describe('signs', () => {
-  it('stand beside every way, and only beside ways the pen knows', () => {
-    for (const o of OBSTACLES.filter((x) => x.id !== 'breakfast')) {
-      const signed = new Set(POSTS[o.id]!.signs.map((s) => s.method));
-      expect([...signed].sort(), o.id).toEqual(o.ways.map((w) => w.method).sort());
-      expect(POSTS[o.id]!.goals.length).toBe(1);
-      expect(wanted(o).size).toBeGreaterThan(0);
+  it('is signed with exactly the talents that count there', () => {
+    for (const o of OBSTACLES) expect(STAGES[o.id]!.signs.map((s) => s.talent).sort(), o.id).toEqual([...wanted(o)].sort());
+  });
+  it('one talent, one material: every sign stands by the thing that talent works on', () => {
+    const MADE_OF: Record<Talent, string[]> = { climb: ['ivy'], dig: ['soil'], tiny: ['hole', 'pad', 'load', 'seesaw'], strong: ['load', 'pumpkins', 'seesaw'], swim: ['water'], fast: ['fox', 'board', 'wheel'], leap: [] };
+    for (const o of OBSTACLES) for (const t of wanted(o)) {
+      if (t !== 'leap') expect(STAGES[o.id]!.entities.some((e) => MADE_OF[t].includes(e.kind)), `${o.id} ${t}`).toBe(true);
     }
   });
 });
 
 describe('controls feel', () => {
-  const fallingNearGround = (framesLeft: number) => {
-    const h = harness(bird());
-    h.wait(1);
-    h.step({ jump: true, jumpPressed: true });
-    for (let t = 0; t < 0.3; t += DT) h.step({ jump: true });
-    for (let n = 0; n < 600; n++) {
-      const c = h.world.chicken;
-      if (c.vy > 0 && GROUND_Y - c.y < c.vy * DT * framesLeft) break;
-      h.step();
-    }
-    expect(h.world.chicken.onGround).toBe(false);
-    return h;
+  const press = { ...NO_INPUT, jump: true, jumpPressed: true };
+  const falling = (framesLeft: number) => {
+    const w = new World(STAGES.fox!, [bird()]);
+    for (let i = 0; i < 10; i++) w.step(NO_INPUT, DT);
+    w.step(press, DT);
+    for (let t = 0; t < 0.3; t += DT) w.step({ ...NO_INPUT, jump: true }, DT);
+    while (!(w.bird.vy > 0 && 270 - w.bird.y < w.bird.vy * DT * framesLeft)) w.step(NO_INPUT, DT);
+    const seen = w.step(press, DT);
+    for (let t = 0; t < 0.5; t += DT) seen.push(...w.step({ ...NO_INPUT, jump: true }, DT));
+    return seen.filter((e) => e.type === 'sfx' && e.name === 'jump').length;
   };
-  const jumpsAfter = (h: Harness, from: number) => h.events.slice(from).filter((e) => e.type === 'sfx' && e.name === 'jump').length;
-
-  it('a jump pressed just before landing still fires on touchdown', () => {
-    const h = fallingNearGround(4);
-    const from = h.events.length;
-    h.step({ jump: true, jumpPressed: true });
-    for (let t = 0; t < 0.15; t += DT) h.step({ jump: true });
-    expect(jumpsAfter(h, from)).toBe(1);
+  it('a jump pressed just before landing still fires on touchdown', () => expect(falling(4)).toBe(1));
+  it('a press long before landing is forgotten', () => expect(falling(18)).toBe(0));
+  it('the stick knows when up means climb and down means dig', () => {
+    const at = (x: number, ...t: Talent[]) => { const h = new Harness('hedge', t); h.walkTo(x, { hop: false }); h.wait(0.1); return h.world.stickHints(); };
+    expect(at(192, 'climb').up).toBe(true);
+    expect(at(192).up).toBe(false);
+    expect(at(122, 'dig').down).toBe(true);
+    expect(at(122).down).toBe(false);
   });
-  it('a press long before landing is forgotten', () => {
-    const h = fallingNearGround(30);
-    const from = h.events.length;
-    h.step({ jump: true, jumpPressed: true });
-    h.wait(1);
-    expect(jumpsAfter(h, from)).toBe(0);
-  });
-  it('the stick knows when up means climb', () => {
-    const climber = harness(bird('climb'), { flags: ['gardenGate'], spawnX: 760 });
-    climber.wait(0.5);
-    expect(climber.world.stickHints().up).toBe(true);
-    const plain = harness(bird(), { flags: ['gardenGate'], spawnX: 760 });
-    plain.wait(0.5);
-    expect(plain.world.stickHints().up).toBe(false);
-  });
-  it('a leaper jumps higher', () => expect(jumpHeightFor(bird('leap'))).toBeGreaterThan(jumpHeightFor(bird())));
+  it('a leaper jumps higher', () => expect(jumpHeightFor(bird('leap'))).toBeGreaterThan(jumpHeightFor(bird()) * 2));
 });

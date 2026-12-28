@@ -3,15 +3,16 @@ import { h } from './dom';
 
 /**
  * A talent is an egg. A whole one is solid; a half is half filled. The marks
- * inside are drawn for this game: a mousehole, a weight, a hop over a post,
- * waves, a ladder, a spade, a foot leaving speed lines.
+ * inside are drawn for this game, and each is the thing it works on out on the
+ * stage: a little arch, a weight, a hop over a post, waves, ivy, a spade, and
+ * speed lines.
  */
 const MARK: Record<Talent, string> = {
   tiny: '<path d="M5 18.5V13a7 7 0 0 1 14 0v5.5M3 18.5h18"/><circle cx="12" cy="15.5" r="1.7" fill="currentColor" stroke="none"/>',
   strong: '<path d="M8.4 9.5h7.2l3 9.5H5.4z" fill="currentColor"/><path d="M9.8 9.3a3 3 0 1 1 4.4 0"/>',
   leap: '<path d="M12 19v-6.5"/><path d="M4 17.5C4.500 8 9 5 12 5s6.600 2.600 7.600 10"/><path d="M16.300 12.600l3.400 3.200 2-4.200"/>',
   swim: '<path d="M3.500 9.500q2.800-3 5.700 0t5.600 0 5.700 0M3.500 15.500q2.800-3 5.700 0t5.600 0 5.700 0"/>',
-  climb: '<path d="M8 4v16.500M16 4v16.500M8 7.500h8M8 12.200h8M8 17h8"/>',
+  climb: '<path d="M12 21C10 16.500 14 12 12 3.500"/><path d="M12.400 9.500c1-3.500 4-4.500 7.500-3.800-.4 3.600-3.700 5.300-7.500 3.800zM11.700 13.500c-1.200-3.300-4.200-4.200-7.500-3.300.5 3.400 3.900 4.900 7.500 3.300zM12.200 18.500c1-2.900 3.600-3.700 6.600-3-.3 3-3.200 4.400-6.600 3z" fill="currentColor" stroke-width="1.200"/>',
   dig: '<path d="M12 3.500v8M9 3.500h6"/><path d="M7.300 11.500h9.400v3.300c0 3-2.200 5-4.700 6.200-2.500-1.200-4.700-3.200-4.700-6.200z" fill="currentColor"/>',
   fast: '<path d="M10.500 5l6 7-6 7M4.500 7.500l3.900 4.500-3.900 4.500"/>',
 };
@@ -34,6 +35,21 @@ export function token(t: Talent, whole: boolean, lit: boolean, opts: { label?: b
     h('span', { class: 'egg', 'aria-hidden': 'true', html: `<svg viewBox="0 0 32 38">${svg}</svg>` }),
     opts.label ? h('span', { class: 'word' }, text) : null,
   );
+}
+
+const signs = new Map<string, HTMLImageElement>();
+/** The same egg as a picture, for the signs on a stage: green when a bird there can use it. */
+export function signImage(t: Talent, lit: boolean): HTMLImageElement {
+  const key = `${t}${lit}`;
+  let img = signs.get(key);
+  if (!img) {
+    const [shell, ink, line] = lit ? ['#566d3a', '#fbf6e9', '#fbf6e9'] : ['#fbf6e9', '#54432f', '#2b2118'];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 36 42" width="144" height="168"><path d="${EGG}" fill="${shell}" stroke="#2b2118" stroke-width="4.500"/><path d="${EGG}" fill="${shell}" stroke="${line}" stroke-width="1.800"/><g transform="translate(4.600 9.200) scale(.95)" fill="none" color="${ink}" stroke="${ink}" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round">${MARK[t]}</g></svg>`;
+    img = new Image();
+    img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    signs.set(key, img);
+  }
+  return img;
 }
 
 /** Everything a bird has and carries, as a row of eggs. */

@@ -62,18 +62,18 @@ describe('who gets past what', () => {
   const by = (id: string) => OBSTACLES.find((o) => o.id === id)!;
   it('twelve obstacles, and only the first is open to anyone', () => {
     expect(OBSTACLES).toHaveLength(12);
-    expect(OBSTACLES.filter((o) => usefulFor(o, birdWith(carrying()))).map((o) => o.id)).toEqual(['breakfast']);
+    expect(OBSTACLES.filter((o) => usefulFor(o, birdWith(carrying()))).map((o) => o.id)).toEqual(['hay']);
   });
   it('a bird needs every talent a way lists, and half does not count', () => {
-    expect(wayFor(by('culvert'), [birdWith(whole('tiny', 'swim'))])?.way.method).toBe('pipe');
-    expect(wayFor(by('culvert'), [birdWith(carrying('tiny', 'tiny', 'swim'))])).toBeNull();
+    expect(wayFor(by('wall'), [birdWith(whole('tiny', 'swim'))])?.way.method).toBe('pipe');
+    expect(wayFor(by('wall'), [birdWith(carrying('tiny', 'tiny', 'swim'))])).toBeNull();
   });
   it('two-bird obstacles take the birds in either order and put them in their parts', () => {
-    const strong = birdWith(whole('strong'), 1);
+    const runner = birdWith(whole('fast'), 1);
     const swimmer = birdWith(whole('swim'), 2);
-    expect(crewOf(by('weir'))).toBe(2);
-    expect(wayFor(by('weir'), [swimmer, strong])?.crew).toEqual([strong, swimmer]);
-    expect(wayFor(by('weir'), [birdWith(whole('strong', 'swim'), 3)])).toBeNull();
+    expect(crewOf(by('mill'))).toBe(2);
+    expect(wayFor(by('mill'), [swimmer, runner])?.crew).toEqual([runner, swimmer]);
+    expect(wayFor(by('mill'), [birdWith(whole('fast', 'swim'), 3)])).toBeNull();
   });
 });
 
@@ -82,7 +82,7 @@ describe('a run', () => {
     for (let seed = 1; seed < 60; seed++) {
       const run = newRun(seed % 2 === 0, seed);
       expect(run.birds).toHaveLength(3);
-      clear(run, 'breakfast', 'peck', [run.birds[0]!]);
+      clear(run, 'hay', 'hop', [run.birds[0]!]);
       expect(run.strays).toBeNull();
       const [a, b] = run.birds;
       const gate = currentObstacle(run)!;

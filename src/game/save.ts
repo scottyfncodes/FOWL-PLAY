@@ -5,10 +5,11 @@ import { OBSTACLES } from './obstacles';
 import { PEN_SIZE, type Cleared, type Run } from './run';
 
 /**
- * One small save. It has its own key: the ledger from the older, longer game
- * (`fowlplay.save`) is left where it is and never touched.
+ * One small save. The key changes with the course, because a score on one course
+ * says nothing about another. Older keys, and the ledger of the older, longer
+ * game (`fowlplay.save`), are left where they are and never touched.
  */
-export const SAVE_KEY = 'fowlplay.run.v1';
+export const SAVE_KEY = 'fowlplay.run.v2';
 
 export interface Save {
   run: Run | null;

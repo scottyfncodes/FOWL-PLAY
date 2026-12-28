@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { OBSTACLES, openedBefore } from '../game/obstacles';
 import { breed, clear, newRun } from '../game/run';
 import { emptySave, parseSave } from '../game/save';
 
@@ -8,7 +7,7 @@ const round = (v: unknown) => parseSave(JSON.stringify(v));
 describe('the save', () => {
   it('comes back exactly as it went in, eggs in the nest and all', () => {
     const run = newRun(true, 5);
-    clear(run, 'breakfast', 'peck', [run.birds[0]!]);
+    clear(run, 'hay', 'hop', [run.birds[0]!]);
     breed(run, run.birds[0]!, run.birds[1]!, 9);
     const save = { run, best: 14, sound: false };
     expect(round(save)).toEqual(save);
@@ -28,8 +27,8 @@ describe('the save', () => {
 
   it('keeps only the part of the course cleared in order, and refuses silly scores', () => {
     const run = newRun(true, 5) as any;
-    run.cleared = [{ id: 'breakfast', method: 'peck', birds: [] }, { id: 'mill', method: 'tiny', birds: [] }];
-    expect(round({ run }).run!.cleared.map((c) => c.id)).toEqual(['breakfast']);
+    run.cleared = [{ id: 'hay', method: 'hop', birds: [] }, { id: 'mill', method: 'tiny', birds: [] }];
+    expect(round({ run }).run!.cleared.map((c) => c.id)).toEqual(['hay']);
     for (const best of [-1, 2.5, '9', null]) expect(round({ best }).best).toBeNull();
   });
 
@@ -37,13 +36,5 @@ describe('the save', () => {
     const run = newRun(true, 5);
     run.birds.push(run.birds[0]!);
     expect(round({ run }).run!.birds).toHaveLength(3);
-  });
-});
-
-describe('the course so far', () => {
-  it('every obstacle leaves something open behind it for the next', () => {
-    for (const o of OBSTACLES) expect(o.opens.length, o.id).toBeGreaterThan(0);
-    expect(openedBefore(OBSTACLES[0]!)).toEqual([]);
-    expect(openedBefore(OBSTACLES[2]!)).toEqual(['breakfast', 'gardenGate']);
   });
 });

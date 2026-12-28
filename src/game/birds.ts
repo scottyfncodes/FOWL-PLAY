@@ -6,7 +6,7 @@ import type { Abilities } from '../farm/sim';
 import { inheritGenotype } from '../genetics/breeding';
 import { genotypeFromSpec, type Genotype, type LocusId } from '../genetics/loci';
 import { computePhenotype, type Phenotype } from '../genetics/phenotype';
-import { clutchGenes, halves, hasTalent, type Genes } from './genes';
+import { TALENTS, clutchGenes, halves, hasTalent, type Genes } from './genes';
 
 /** One chicken: seven talents that matter, and sixty loci of looks that do not. */
 export interface Bird {
@@ -63,16 +63,5 @@ export function phenotypeOf(bird: Bird): Phenotype {
   return p;
 }
 
-/** What the talents let it do out there. Everyone else is an ordinary, medium, game but limited chicken. */
-export function abilitiesOf(genes: Genes): Abilities {
-  const has = (t: Parameters<typeof hasTalent>[1]) => hasTalent(genes, t);
-  return {
-    weight: has('strong') ? 5 : has('tiny') ? 0 : 3,
-    strength: has('strong') ? 4 : has('tiny') ? 0 : 1,
-    speed: has('fast') ? 5 : 3,
-    jump: has('leap') ? 5 : 2,
-    swim: has('swim'),
-    climb: has('climb'),
-    dig: has('dig'),
-  };
-}
+/** What its body can do out there: exactly the talents it has whole. */
+export const abilitiesOf = (genes: Genes): Abilities => Object.fromEntries(TALENTS.map((t) => [t, hasTalent(genes, t)])) as Abilities;
